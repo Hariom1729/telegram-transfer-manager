@@ -552,6 +552,8 @@ async def _handle_http_request(
             f"Content-Type: {content_type}\r\n"
             f"Content-Length: {len(encoded_body)}\r\n"
             "Access-Control-Allow-Origin: *\r\n"
+            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+            "Access-Control-Allow-Headers: Content-Type\r\n"
             "Connection: close\r\n"
             "\r\n"
         )
@@ -561,7 +563,20 @@ async def _handle_http_request(
             writer.write(encoded_body)
         await writer.drain()
     except Exception as e:
-        logger.debug("HTTP server error: %s", e)
+        logger.error("HTTP server error: %s", e, exc_info=True)
+        try:
+            err_body = json.dumps({"status": "error", "message": str(e)}).encode("utf-8")
+            err_headers = (
+                "HTTP/1.1 500 Internal Server Error\r\n"
+                "Content-Type: application/json; charset=utf-8\r\n"
+                f"Content-Length: {len(err_body)}\r\n"
+                "Access-Control-Allow-Origin: *\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("utf-8")
+            writer.write(err_headers + err_body)
+            await writer.drain()
+        except Exception:
+            pass
     finally:
         try:
             writer.close()

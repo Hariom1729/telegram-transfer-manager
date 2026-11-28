@@ -158,6 +158,7 @@
 
             <div>
               <label class="block text-slate-300 font-semibold mb-1">Destination</label>
+              <input type="text" id="nt-dest-search" oninput="filterDestChats()" placeholder="Search destination channels or groups..." class="w-full mb-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
               <select id="nt-dest" onchange="onDestChange()" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
                 <option value="0">💾 Local Downloads Folder</option>
               </select>
@@ -615,7 +616,27 @@
     function filterStudioChats() {
       const q = (document.getElementById('nt-search').value || '').toLowerCase().trim();
       const filtered = q ? studioChats.filter(c => c.title.toLowerCase().includes(q) || String(c.id).includes(q)) : studioChats;
-      renderStudioChats(filtered);
+      const srcSelect = document.getElementById('nt-source');
+      srcSelect.innerHTML = filtered.length
+        ? filtered.map(c => `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`).join('')
+        : '<option value="">No matching chats</option>';
+      if (filtered.length > 0) onSourceChange();
+    }
+
+    function filterDestChats() {
+      const q = (document.getElementById('nt-dest-search').value || '').toLowerCase().trim();
+      const dstSelect = document.getElementById('nt-dest');
+      const postable = studioChats.filter(c => c.can_post);
+      const filtered = q ? postable.filter(c => c.title.toLowerCase().includes(q) || String(c.id).includes(q)) : postable;
+      const localOpt = (!q || 'local downloads folder'.includes(q))
+        ? '<option value="0">💾 Local Downloads Folder</option>'
+        : '';
+      dstSelect.innerHTML = localOpt +
+        filtered.map(c => `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`).join('');
+      if (q && filtered.length > 0 && !localOpt) {
+        dstSelect.value = String(filtered[0].id);
+      }
+      onDestChange();
     }
 
     function renderStudioChats(chats) {
