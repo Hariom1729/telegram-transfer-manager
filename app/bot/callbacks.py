@@ -1127,17 +1127,19 @@ async def _show_transfer_preview(query, user_id: int) -> None:
         video_count=video_count,
     )
 
+    dest_display = str(dest_title) if str(dest_title).startswith(dest_icon) else f"{dest_icon} {dest_title}"
+
     preview_text = (
         f"{header}\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"📥 *Source Chat:*\n📢 {source_title}\n{src_topic_line}"
-        f"📤 *Destination:*\n{dest_icon} {dest_title}\n{topic_line}\n"
+        f"📥 *Source:* 📢 {source_title}\n{src_topic_line}"
+        f"📤 *Destination:* {dest_display}{topic_line}\n"
         f"📦 *Content:* {content_str}\n"
         f"🔢 *Range:* {range_str}\n"
         f"🛡 *Duplicates:* {dup_str}"
         f"{stats_block}\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "🚀 *Ready to start?* Tap Start below to launch."
+        "🚀 *Ready to start?*"
     )
     await query.edit_message_text(
         text=preview_text,

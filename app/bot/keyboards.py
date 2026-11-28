@@ -101,7 +101,6 @@ def build_chat_selection_modes_keyboard(
             InlineKeyboardButton("🆔 Enter Chat ID", callback_data=f"{prefix}:mode:manual"),
         ],
         [
-            InlineKeyboardButton("⬅️ Back", callback_data="nav:home"),
             InlineKeyboardButton("🏠 Home", callback_data="nav:home"),
         ],
     ]
