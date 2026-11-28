@@ -89,15 +89,16 @@ async def handle_callback_query(
         return
 
     elif data == "nav:webapp":
+        import os
+        active_port = os.getenv("PORT", os.getenv("HEALTH_PORT", "10000"))
         webapp_text = (
             "✨ *Modern Web Dashboard & Telegram Mini App*\n\n"
-            "The Transfer Manager includes a full modern glassmorphic web dashboard!\n\n"
             "🌐 *How to Access:*\n"
-            "• **Local Browser:** `http://localhost:7860`\n"
-            "• **Hugging Face / VPS:** Accessible directly on your app's public URL port `7860`\n\n"
-            "📱 *Enable Telegram Mini App in Telegram:*\n"
-            "Add `WEBAPP_URL=https://your-public-url` in your `.env` file. "
-            "This button will then open the dashboard directly inside Telegram!"
+            f"• *Local Browser:* `http://localhost:{active_port}`\n"
+            f"• *VPS / Public IP:* `http://<your-server-ip>:{active_port}` (or port 80 via Docker)\n\n"
+            "📱 *Enable Telegram Mini App inside Telegram:*\n"
+            "Add `WEBAPP_URL=https://your-https-domain` in your `.env` file "
+            "(Telegram requires HTTPS for in-app Mini Apps)."
         )
         kb = InlineKeyboardMarkup(
             [[InlineKeyboardButton("🏠 Main Menu", callback_data="nav:home")]]
