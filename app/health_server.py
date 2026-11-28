@@ -484,7 +484,10 @@ async def _handle_http_request(
                         specific_ids = body_json.get("specific_message_ids")
                         src_thread = body_json.get("source_thread_id")
                         dst_thread = body_json.get("destination_thread_id")
-                        total_msgs = (e_id - s_id + 1) if (s_id and e_id and e_id >= s_id) else 0
+                        if specific_ids:
+                            total_msgs = len([x for x in str(specific_ids).split(",") if x.strip().isdigit()])
+                        else:
+                            total_msgs = (e_id - s_id + 1) if (s_id and e_id and e_id >= s_id) else 0
 
                         job = await transfer_manager.create_job(
                             owner_id=acc.user_id,

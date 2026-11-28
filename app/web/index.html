@@ -239,12 +239,29 @@
             <button type="button" onclick="jumpBrowserId()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-white/10">Go</button>
           </div>
 
-          <div class="text-[11px] text-slate-400 flex items-center justify-between">
-            <span>Click a message to set <strong class="text-slate-200">Start ID</strong>, Shift-click (or click again) to set <strong class="text-slate-200">End ID</strong>.</span>
+          <div class="text-[11px] text-slate-400 flex items-center justify-between gap-2 bg-slate-900/50 px-3 py-1.5 rounded-xl border border-white/5">
+            <label class="flex items-center gap-2 cursor-pointer select-none text-slate-200 font-medium">
+              <input type="checkbox" id="br-select-all" onchange="toggleSelectAllPage(this.checked)" class="w-3.5 h-3.5 rounded accent-sky-500">
+              <span>Select All on Page</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <span id="br-selected-badge" class="hidden px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 font-mono font-bold">0 selected</span>
+              <button type="button" id="br-clear-btn" onclick="clearSelectedMsgs()" class="hidden text-rose-400 hover:underline font-semibold">Clear</button>
+            </div>
           </div>
 
           <div id="br-list" class="flex-1 max-h-[380px] overflow-y-auto divide-y divide-white/[0.06] rounded-xl bg-slate-950/40 border border-white/5">
             <div class="p-8 text-center text-slate-400 text-xs">Select a source channel to browse its messages.</div>
+          </div>
+
+          <!-- Quick Action Bar when videos/files are checked -->
+          <div id="br-quick-actions" class="hidden grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="launchSelectedMsgs(false)" class="py-2 px-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md">
+              <i class="fa-solid fa-paper-plane"></i> Transfer Selected (<span id="br-qa-cnt1">0</span>)
+            </button>
+            <button type="button" onclick="launchSelectedMsgs(true)" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md">
+              <i class="fa-solid fa-download"></i> Download Selected (<span id="br-qa-cnt2">0</span>)
+            </button>
           </div>
 
           <div class="flex items-center justify-between text-xs pt-1">
@@ -791,18 +808,22 @@
         }
 
         if (!msgs.length) {
+          document.getElementById('br-select-all').checked = false;
           list.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No messages found on this page. Try switching Oldest/Newest or turning off Videos Only.</div>';
           return;
         }
 
+        window._currentPageMsgs = msgs.map(m => m.id);
         const icons = { video: '📹', photo: '🖼', document: '📄', audio: '🎵', text: '💬' };
         list.innerHTML = msgs.map(m => {
           const ic = icons[m.type] || '📁';
           const title = m.filename || m.caption || `(${m.type})`;
           const sz = m.size_mb ? `<span class="text-sky-400 font-mono">${m.size_mb} MB</span>` : '';
+          const isChecked = selectedMsgIds.has(m.id);
           return `
-            <div onclick="pickMsgId(${m.id}, event)" class="p-2.5 hover:bg-sky-500/10 cursor-pointer flex items-center justify-between gap-2 text-xs transition">
-              <div class="flex items-center gap-2 min-w-0">
+            <div onclick="toggleMsgSelection(${m.id})" class="p-2.5 hover:bg-sky-500/10 cursor-pointer flex items-center justify-between gap-2 text-xs transition ${isChecked ? 'bg-sky-500/15' : ''}">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <input type="checkbox" id="msg-chk-${m.id}" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleMsgSelection(${m.id})" class="w-3.5 h-3.5 rounded accent-sky-500 shrink-0 cursor-pointer">
                 <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-[11px] shrink-0">#${m.id}</span>
                 <span class="shrink-0">${ic}</span>
                 <span class="text-slate-200 truncate">${title}</span>
@@ -814,24 +835,75 @@
             </div>
           `;
         }).join('');
+        syncSelectionUI();
       } catch (e) {
         list.innerHTML = '<div class="p-8 text-center text-rose-400 text-xs">Failed to load messages.</div>';
       }
     }
 
-    function pickMsgId(id, evt) {
-      const startInput = document.getElementById('nt-start-id');
-      const endInput = document.getElementById('nt-end-id');
-      if (evt.shiftKey || brClickTarget === 'end') {
-        endInput.value = id;
-        brClickTarget = 'start';
-        showToast(`End ID set to #${id}`);
+    const selectedMsgIds = new Set();
+
+    function toggleMsgSelection(id) {
+      if (selectedMsgIds.has(id)) {
+        selectedMsgIds.delete(id);
       } else {
-        startInput.value = id;
-        if (!endInput.value) endInput.value = id;
-        brClickTarget = 'end';
-        showToast(`Start ID set to #${id} (click another for End ID)`);
+        selectedMsgIds.add(id);
       }
+      const chk = document.getElementById(`msg-chk-${id}`);
+      if (chk) {
+        chk.checked = selectedMsgIds.has(id);
+        chk.closest('div.p-2\\.5')?.classList.toggle('bg-sky-500/15', chk.checked);
+      }
+      syncSelectionUI();
+    }
+
+    function toggleSelectAllPage(checked) {
+      const ids = window._currentPageMsgs || [];
+      ids.forEach(id => {
+        if (checked) selectedMsgIds.add(id);
+        else selectedMsgIds.delete(id);
+        const chk = document.getElementById(`msg-chk-${id}`);
+        if (chk) {
+          chk.checked = checked;
+          chk.closest('div.p-2\\.5')?.classList.toggle('bg-sky-500/15', checked);
+        }
+      });
+      syncSelectionUI();
+    }
+
+    function clearSelectedMsgs() {
+      selectedMsgIds.clear();
+      document.querySelectorAll('[id^="msg-chk-"]').forEach(chk => {
+        chk.checked = false;
+        chk.closest('div.p-2\\.5')?.classList.remove('bg-sky-500/15');
+      });
+      document.getElementById('br-select-all').checked = false;
+      syncSelectionUI();
+    }
+
+    function syncSelectionUI() {
+      const cnt = selectedMsgIds.size;
+      const badge = document.getElementById('br-selected-badge');
+      const clearBtn = document.getElementById('br-clear-btn');
+      const qa = document.getElementById('br-quick-actions');
+      badge.innerText = `${cnt} selected`;
+      badge.classList.toggle('hidden', cnt === 0);
+      clearBtn.classList.toggle('hidden', cnt === 0);
+      qa.classList.toggle('hidden', cnt === 0);
+      document.getElementById('br-qa-cnt1').innerText = cnt;
+      document.getElementById('br-qa-cnt2').innerText = cnt;
+
+      const pageIds = window._currentPageMsgs || [];
+      document.getElementById('br-select-all').checked = pageIds.length > 0 && pageIds.every(id => selectedMsgIds.has(id));
+    }
+
+    async function launchSelectedMsgs(forceLocalDownload) {
+      if (selectedMsgIds.size === 0) return;
+      if (forceLocalDownload) {
+        document.getElementById('nt-dest').value = '0';
+        onDestChange();
+      }
+      await submitNewTransfer(new Event('submit'));
     }
 
     async function submitNewTransfer(e) {
@@ -871,16 +943,18 @@
             destination_thread_id: dstTopicSel.value ? Number(dstTopicSel.value) : null,
             topic_name: dstTopicSel.value ? dstTopicSel.options[dstTopicSel.selectedIndex]?.text.replace(/^🧵\s*/, '') : null,
             content_types: document.getElementById('nt-content').value,
-            start_message_id: document.getElementById('nt-start-id').value || null,
-            end_message_id: document.getElementById('nt-end-id').value || null,
+            start_message_id: selectedMsgIds.size > 0 ? null : (document.getElementById('nt-start-id').value || null),
+            end_message_id: selectedMsgIds.size > 0 ? null : (document.getElementById('nt-end-id').value || null),
+            specific_message_ids: selectedMsgIds.size > 0 ? Array.from(selectedMsgIds).sort((a,b) => a - b).join(',') : null,
             duplicate_mode: document.getElementById('nt-dup').value,
           })
         });
         const data = await res.json();
         if (data.status === 'ok') {
           showToast(`Started Task #${data.job_id} in background!`);
+          clearSelectedMsgs();
           switchTab('transfers');
-          fetchStatus();
+          fetchStatus(true);
         } else {
           showToast(data.message || 'Could not start job', false);
         }
