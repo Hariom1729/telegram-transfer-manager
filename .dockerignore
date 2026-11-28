@@ -1,0 +1,14 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.DS_Store
+data/
+logs/
+downloads/
+*.session
+*.session-journal
+.env
+tests/
