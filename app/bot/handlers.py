@@ -50,11 +50,11 @@ async def start_command(
     session_store.clear(user_id)
 
     text = (
-        "🤖 *Telegram Transfer Manager*\n\n"
-        "Welcome!\n\n"
-        "Transfer content between Telegram chats\n"
-        "using a simple Telegram interface.\n\n"
-        "Choose an action:"
+        "⚡ *Telegram Transfer Manager*\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "High-performance media transfer & local downloader.\n"
+        "Copy, backup, or download content between channels, groups, and topics.\n\n"
+        "Choose an action below to get started:"
     )
     await update.effective_message.reply_text(
         text=text,

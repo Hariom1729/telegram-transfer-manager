@@ -1119,7 +1119,7 @@ async def _show_transfer_preview(query, user_id: int) -> None:
     elif video_count is not None:
         stats_lines.append(f"• Video Messages Found: *{video_count}*")
 
-    stats_block = ("\n\nSCAN PREVIEW\n" + "\n".join(stats_lines)) if stats_lines else ""
+    stats_block = ("\n\n📊 *Scan Preview*\n" + "\n".join(stats_lines)) if stats_lines else ""
 
     session_store.update_data(
         user_id,
@@ -1128,15 +1128,16 @@ async def _show_transfer_preview(query, user_id: int) -> None:
     )
 
     preview_text = (
-        f"{header}\n\n"
-        f"SOURCE\n📢 {source_title}\n{src_topic_line}\n"
-        f"DESTINATION\n{dest_icon} {dest_title}\n"
-        f"{topic_line}\n"
-        f"CONTENT\n{content_str}\n\n"
-        f"RANGE\n{range_str}"
-        f"{stats_block}\n\n"
-        f"DUPLICATES\n{dup_str}\n\n"
-        "Ready to start?"
+        f"{header}\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"📥 *Source Chat:*\n📢 {source_title}\n{src_topic_line}"
+        f"📤 *Destination:*\n{dest_icon} {dest_title}\n{topic_line}\n"
+        f"📦 *Content:* {content_str}\n"
+        f"🔢 *Range:* {range_str}\n"
+        f"🛡 *Duplicates:* {dup_str}"
+        f"{stats_block}\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "🚀 *Ready to start?* Tap Start below to launch."
     )
     await query.edit_message_text(
         text=preview_text,
