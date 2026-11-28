@@ -320,6 +320,7 @@ async def _handle_http_request(
                                     total_bytes += sz
                                     files.append({
                                         "name": f.name,
+                                        "rel": str(f.relative_to(base_dir)),
                                         "size_mb": round(sz / (1024 * 1024), 2),
                                         "ext": f.suffix.lower(),
                                     })
@@ -338,6 +339,54 @@ async def _handle_http_request(
                 "base_dir": str(base_dir),
                 "folders": folders_data,
             }) + "\n"
+
+        # 5f. Stream Downloaded File to Local Browser (Chunked, low-RAM)
+        elif clean_path == "/api/downloads/file":
+            rel = query_params.get("rel", [""])[0]
+            base_dir = get_download_directory().resolve()
+            target_file = (base_dir / rel).resolve() if rel else None
+            if not target_file or not target_file.is_relative_to(base_dir) or not target_file.is_file():
+                body = json.dumps({"status": "error", "message": "File not found"}) + "\n"
+                status_line = "HTTP/1.1 404 Not Found\r\n"
+            else:
+                file_size = target_file.stat().st_size
+                safe_name = target_file.name.replace('"', "")
+                dl_headers = (
+                    "HTTP/1.1 200 OK\r\n"
+                    "Content-Type: application/octet-stream\r\n"
+                    f'Content-Disposition: attachment; filename="{safe_name}"\r\n'
+                    f"Content-Length: {file_size}\r\n"
+                    "Access-Control-Allow-Origin: *\r\n"
+                    "Connection: close\r\n\r\n"
+                )
+                writer.write(dl_headers.encode("utf-8"))
+                await writer.drain()
+                if method != "HEAD":
+                    with open(target_file, "rb") as fh:
+                        while True:
+                            chunk = await asyncio.to_thread(fh.read, 1048576)
+                            if not chunk:
+                                break
+                            writer.write(chunk)
+                            await writer.drain()
+                return
+
+        # 5g. Delete Downloaded File from Server to Free Space
+        elif clean_path == "/api/downloads/delete" and method == "POST":
+            req_body = body_parts[0] if body_parts else "{}"
+            try:
+                body_json = json.loads(req_body) if req_body else {}
+            except Exception:
+                body_json = {}
+            rel = str(body_json.get("rel", ""))
+            base_dir = get_download_directory().resolve()
+            target_file = (base_dir / rel).resolve() if rel else None
+            if target_file and target_file.is_relative_to(base_dir) and target_file.is_file():
+                target_file.unlink()
+                body = json.dumps({"status": "ok"}) + "\n"
+            else:
+                body = json.dumps({"status": "error", "message": "File not found"}) + "\n"
+                status_line = "HTTP/1.1 404 Not Found\r\n"
 
         # 6. Job Control & Creation Actions (POST)
         elif clean_path.startswith("/api/jobs/") and method == "POST":

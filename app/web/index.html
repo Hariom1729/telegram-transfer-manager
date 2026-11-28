@@ -846,11 +846,19 @@
               </div>
               <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-sky-400 font-mono text-[11px] shrink-0">${f.file_count} files • ${f.total_mb} MB</span>
             </div>
-            <div class="divide-y divide-white/[0.05] bg-slate-950/40 rounded-xl border border-white/5 max-h-48 overflow-y-auto">
+            <div class="divide-y divide-white/[0.05] bg-slate-950/40 rounded-xl border border-white/5 max-h-56 overflow-y-auto">
               ${f.files.map(file => `
-                <div class="px-3 py-1.5 flex items-center justify-between gap-2">
+                <div class="px-3 py-2 flex items-center justify-between gap-2">
                   <span class="text-slate-300 truncate">${file.name}</span>
-                  <span class="text-slate-400 font-mono text-[11px] shrink-0">${file.size_mb} MB</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-slate-400 font-mono text-[11px]">${file.size_mb} MB</span>
+                    <a href="/api/downloads/file?rel=${encodeURIComponent(file.rel)}" download class="px-2 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-[11px] font-semibold">
+                      <i class="fa-solid fa-download mr-1"></i>Save
+                    </a>
+                    <button onclick="deleteDownloadedFile('${file.rel.replace(/'/g, "\\'")}')" class="px-1.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[11px]" title="Delete from server">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  </div>
                 </div>
               `).join('')}
             </div>
@@ -858,6 +866,26 @@
         `).join('');
       } catch (e) {
         container.innerHTML = '<div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs">Could not load downloads.</div>';
+      }
+    }
+
+    async function deleteDownloadedFile(rel) {
+      if (!confirm('Delete this file from server storage?')) return;
+      try {
+        const res = await fetch('/api/downloads/delete', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ rel })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast('Deleted from server');
+          fetchDownloads();
+        } else {
+          showToast(data.message || 'Could not delete', false);
+        }
+      } catch (e) {
+        showToast('Delete failed', false);
       }
     }
 
