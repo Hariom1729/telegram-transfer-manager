@@ -758,7 +758,7 @@
       if (!hint) return;
       if (dstId === '0' && downloadBaseDir) {
         const srcSelect = document.getElementById('nt-source');
-        const srcTitle = srcSelect?.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || 'Channel';
+        const srcTitle = srcSelect?.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/u, '') || 'Channel';
         hint.innerText = `Saves to: ${downloadBaseDir}/${srcTitle}/`;
       } else {
         hint.innerText = '';
@@ -937,11 +937,11 @@
         showToast('Select a source channel first', false);
         return;
       }
-      const sourceTitle = srcSelect.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || sourceId;
+      const sourceTitle = srcSelect.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/u, '') || sourceId;
       const destId = dstSelect.value || '0';
       const destTitle = destId === '0'
         ? '💾 Downloads Folder'
-        : (dstSelect.options[dstSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || destId);
+        : (dstSelect.options[dstSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/u, '') || destId);
 
       const srcTopicSel = document.getElementById('nt-src-topic');
       const dstTopicSel = document.getElementById('nt-dst-topic');
@@ -958,11 +958,11 @@
             source_chat_id: Number(sourceId),
             source_chat_title: sourceTitle,
             source_thread_id: srcTopicSel.value ? Number(srcTopicSel.value) : null,
-            source_topic_name: srcTopicSel.value ? srcTopicSel.options[srcTopicSel.selectedIndex]?.text.replace(/^🧵\s*/, '') : null,
+            source_topic_name: srcTopicSel.value ? srcTopicSel.options[srcTopicSel.selectedIndex]?.text.replace(/^🧵\s*/u, '') : null,
             destination_chat_id: Number(destId),
             destination_chat_title: destTitle,
             destination_thread_id: dstTopicSel.value ? Number(dstTopicSel.value) : null,
-            topic_name: dstTopicSel.value ? dstTopicSel.options[dstTopicSel.selectedIndex]?.text.replace(/^🧵\s*/, '') : null,
+            topic_name: dstTopicSel.value ? dstTopicSel.options[dstTopicSel.selectedIndex]?.text.replace(/^🧵\s*/u, '') : null,
             content_types: document.getElementById('nt-content').value,
             start_message_id: selectedMsgIds.size > 0 ? null : (document.getElementById('nt-start-id').value || null),
             end_message_id: selectedMsgIds.size > 0 ? null : (document.getElementById('nt-end-id').value || null),

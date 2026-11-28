@@ -489,17 +489,22 @@ async def _handle_http_request(
                         else:
                             total_msgs = (e_id - s_id + 1) if (s_id and e_id and e_id >= s_id) else 0
 
+                        def _clean_text(val: object) -> Optional[str]:
+                            if val is None:
+                                return None
+                            return str(val).encode("utf-8", errors="ignore").decode("utf-8")
+
                         job = await transfer_manager.create_job(
                             owner_id=acc.user_id,
                             telegram_account_id=acc.id,
                             source_chat_id=int(source_chat_id),
-                            source_chat_title=str(body_json.get("source_chat_title") or source_chat_id),
+                            source_chat_title=_clean_text(body_json.get("source_chat_title") or source_chat_id) or str(source_chat_id),
                             destination_chat_id=dest_id,
-                            destination_chat_title=dest_title,
+                            destination_chat_title=_clean_text(dest_title) or str(dest_id),
                             source_thread_id=int(src_thread) if src_thread not in (None, "", 0, "0") else None,
-                            source_topic_name=body_json.get("source_topic_name"),
+                            source_topic_name=_clean_text(body_json.get("source_topic_name")),
                             destination_thread_id=int(dst_thread) if dst_thread not in (None, "", 0, "0") else None,
-                            topic_name=body_json.get("topic_name"),
+                            topic_name=_clean_text(body_json.get("topic_name")),
                             content_types=str(body_json.get("content_types") or "all"),
                             duplicate_mode=str(body_json.get("duplicate_mode") or "skip"),
                             start_message_id=s_id,
