@@ -22,13 +22,17 @@ _server: Optional[asyncio.Server] = None
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from sqlalchemy import select, desc
+from telethon.tl.types import InputMessagesFilterVideo
 from app.database import get_session
 from app.models.transfer_job import TransferJob, JobStatus
 from app.models.telegram_account import TelegramAccount
 from app.telegram.discovery import ChatDiscovery
+from app.telegram.topics import TopicManager
 from app.telegram.user_client import user_client_manager
+from app.transfer.copier import MessageCopier
 from app.transfer.manager import transfer_manager
 from app.transfer.worker import transfer_worker
+from app.utils.paths import get_download_directory
 
 HTML_FILE = Path(__file__).parent / "web" / "index.html"
 
@@ -89,6 +93,16 @@ async def _handle_http_request(
             for j in active_jobs:
                 tracker = transfer_worker.get_tracker(j.id)
                 speed_str = f"{tracker.speed:.1f} msg/s" if tracker and tracker.speed > 0 else None
+                file_prog = None
+                if tracker and tracker.current_download_info:
+                    info = tracker.current_download_info
+                    file_prog = {
+                        "file_name": info.file_name,
+                        "percent": round(info.percent, 1),
+                        "speed_mb": round(info.current_speed / (1024 * 1024), 2),
+                        "eta_seconds": int(info.eta_seconds),
+                        "is_upload": bool(getattr(info, "is_upload", False)),
+                    }
                 jobs_data.append({
                     "id": j.id,
                     "source_title": j.source_chat_title or str(j.source_chat_id),
@@ -101,8 +115,13 @@ async def _handle_http_request(
                     "skipped": j.skipped_messages,
                     "failed": j.failed_messages,
                     "speed": speed_str,
+                    "file_progress": file_prog,
                 })
-            body = json.dumps({"status": "ok", "jobs": jobs_data}) + "\n"
+            body = json.dumps({
+                "status": "ok",
+                "jobs": jobs_data,
+                "download_dir": str(get_download_directory()),
+            }) + "\n"
 
         # 4. History API
         elif clean_path == "/api/history":
@@ -172,6 +191,154 @@ async def _handle_http_request(
                     ]
                     body = json.dumps({"status": "ok", "account_id": account_id, "chats": chats_data}) + "\n"
 
+        # 5c. Forum Topics API
+        elif clean_path == "/api/topics":
+            chat_id_param = query_params.get("chat_id", [None])[0]
+            acc_id_param = query_params.get("account_id", [None])[0]
+            account_id = int(acc_id_param) if acc_id_param and str(acc_id_param).lstrip("-").isdigit() else None
+            if not account_id:
+                async with get_session() as session:
+                    res = await session.execute(select(TelegramAccount).where(TelegramAccount.is_active == True).limit(1))
+                    first_acc = res.scalar_one_or_none()
+                    account_id = first_acc.id if first_acc else None
+
+            if not account_id or not chat_id_param:
+                body = json.dumps({"status": "ok", "topics": []}) + "\n"
+            else:
+                client = await user_client_manager.get_active_client(account_id)
+                if not client or not client.is_connected():
+                    body = json.dumps({"status": "error", "message": "Client disconnected", "topics": []}) + "\n"
+                else:
+                    try:
+                        topics = await TopicManager.get_topics(client, int(chat_id_param))
+                        topics_data = [{"id": t.id, "title": t.title} for t in topics]
+                        body = json.dumps({"status": "ok", "topics": topics_data}) + "\n"
+                    except Exception as te:
+                        body = json.dumps({"status": "ok", "topics": [], "note": str(te)}) + "\n"
+
+        # 5d. Message Browser API (Browse channel/group messages directly in Web UI)
+        elif clean_path == "/api/messages":
+            chat_id_param = query_params.get("chat_id", [None])[0]
+            acc_id_param = query_params.get("account_id", [None])[0]
+            account_id = int(acc_id_param) if acc_id_param and str(acc_id_param).isdigit() else None
+            if not account_id:
+                async with get_session() as session:
+                    res = await session.execute(select(TelegramAccount).where(TelegramAccount.is_active == True).limit(1))
+                    first_acc = res.scalar_one_or_none()
+                    account_id = first_acc.id if first_acc else None
+
+            if not account_id or not chat_id_param:
+                body = json.dumps({"status": "error", "message": "account_id and chat_id required", "messages": []}) + "\n"
+            else:
+                client = await user_client_manager.get_active_client(account_id)
+                if not client or not client.is_connected():
+                    body = json.dumps({"status": "error", "message": "Telegram client disconnected", "messages": []}) + "\n"
+                else:
+                    try:
+                        chat_id = int(chat_id_param)
+                        offset_id = int(query_params.get("offset_id", ["0"])[0] or 0)
+                        order = query_params.get("order", ["asc"])[0]
+                        video_only = query_params.get("video_only", ["false"])[0].lower() == "true"
+                        search_q = query_params.get("search", [""])[0].strip()
+                        thread_param = query_params.get("thread_id", [None])[0]
+                        thread_id = int(thread_param) if thread_param and str(thread_param).isdigit() else None
+                        limit = min(50, max(1, int(query_params.get("limit", ["25"])[0] or 25)))
+
+                        source_entity = await client.get_entity(chat_id)
+                        is_reverse = (order == "asc")
+                        get_kwargs = {"limit": limit, "offset_id": offset_id, "reverse": is_reverse}
+                        if video_only:
+                            get_kwargs["filter"] = InputMessagesFilterVideo()
+                        if search_q:
+                            get_kwargs["search"] = search_q
+                        if thread_id:
+                            get_kwargs["reply_to"] = thread_id
+
+                        try:
+                            fetched = await client.get_messages(source_entity, **get_kwargs)
+                            raw_msgs = list(fetched) if fetched else []
+                        except Exception:
+                            get_kwargs.pop("filter", None)
+                            if video_only:
+                                get_kwargs["limit"] = limit * 3
+                            fetched = await client.get_messages(source_entity, **get_kwargs)
+                            raw_msgs = list(fetched) if fetched else []
+                            if video_only:
+                                raw_msgs = [m for m in raw_msgs if MessageCopier.classify_message_content(m) == "video"][:limit]
+
+                        msgs_data = []
+                        for m in raw_msgs:
+                            if not m or not getattr(m, "id", None) or getattr(m, "empty", False):
+                                continue
+                            m_type = MessageCopier.classify_message_content(m)
+                            filename = None
+                            size_mb = None
+                            if getattr(m, "file", None):
+                                filename = getattr(m.file, "name", None)
+                                if getattr(m.file, "size", None):
+                                    size_mb = round(m.file.size / (1024 * 1024), 2)
+                            if not filename and getattr(m, "document", None):
+                                for attr in getattr(m.document, "attributes", []):
+                                    if getattr(attr, "file_name", None):
+                                        filename = attr.file_name
+                                        break
+                                if size_mb is None and getattr(m.document, "size", None):
+                                    size_mb = round(m.document.size / (1024 * 1024), 2)
+                            caption = " ".join(((getattr(m, "message", None) or "").strip()).split())
+                            if len(caption) > 100:
+                                caption = caption[:97] + "..."
+                            msgs_data.append({
+                                "id": m.id,
+                                "type": m_type,
+                                "filename": filename,
+                                "size_mb": size_mb,
+                                "date": m.date.strftime("%Y-%m-%d %H:%M") if getattr(m, "date", None) else "",
+                                "caption": caption,
+                            })
+                        if order == "asc":
+                            msgs_data.sort(key=lambda x: x["id"])
+                        else:
+                            msgs_data.sort(key=lambda x: x["id"], reverse=True)
+                        body = json.dumps({"status": "ok", "messages": msgs_data}) + "\n"
+                    except Exception as me:
+                        body = json.dumps({"status": "error", "message": str(me), "messages": []}) + "\n"
+
+        # 5e. Local Downloads Explorer API
+        elif clean_path == "/api/downloads":
+            base_dir = get_download_directory()
+            folders_data = []
+            try:
+                if base_dir.exists():
+                    entries = sorted(base_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+                    for entry in entries:
+                        if entry.is_dir() and not entry.name.startswith("."):
+                            files = []
+                            total_bytes = 0
+                            for f in sorted(entry.rglob("*"), key=lambda x: x.stat().st_mtime if x.is_file() else 0, reverse=True):
+                                if f.is_file() and not f.name.startswith(".") and not f.name.endswith(".dlmeta"):
+                                    sz = f.stat().st_size
+                                    total_bytes += sz
+                                    files.append({
+                                        "name": f.name,
+                                        "size_mb": round(sz / (1024 * 1024), 2),
+                                        "ext": f.suffix.lower(),
+                                    })
+                            if files:
+                                folders_data.append({
+                                    "name": entry.name,
+                                    "path": str(entry),
+                                    "file_count": len(files),
+                                    "total_mb": round(total_bytes / (1024 * 1024), 2),
+                                    "files": files[:50],
+                                })
+            except Exception as de:
+                logger.debug("Error listing downloads: %s", de)
+            body = json.dumps({
+                "status": "ok",
+                "base_dir": str(base_dir),
+                "folders": folders_data,
+            }) + "\n"
+
         # 6. Job Control & Creation Actions (POST)
         elif clean_path.startswith("/api/jobs/") and method == "POST":
             action = clean_path.replace("/api/jobs/", "").strip()
@@ -203,6 +370,9 @@ async def _handle_http_request(
                         end_id = body_json.get("end_message_id")
                         s_id = int(start_id) if start_id not in (None, "", 0, "0") else None
                         e_id = int(end_id) if end_id not in (None, "", 0, "0") else None
+                        specific_ids = body_json.get("specific_message_ids")
+                        src_thread = body_json.get("source_thread_id")
+                        dst_thread = body_json.get("destination_thread_id")
                         total_msgs = (e_id - s_id + 1) if (s_id and e_id and e_id >= s_id) else 0
 
                         job = await transfer_manager.create_job(
@@ -212,14 +382,29 @@ async def _handle_http_request(
                             source_chat_title=str(body_json.get("source_chat_title") or source_chat_id),
                             destination_chat_id=dest_id,
                             destination_chat_title=dest_title,
+                            source_thread_id=int(src_thread) if src_thread not in (None, "", 0, "0") else None,
+                            source_topic_name=body_json.get("source_topic_name"),
+                            destination_thread_id=int(dst_thread) if dst_thread not in (None, "", 0, "0") else None,
+                            topic_name=body_json.get("topic_name"),
                             content_types=str(body_json.get("content_types") or "all"),
                             duplicate_mode=str(body_json.get("duplicate_mode") or "skip"),
                             start_message_id=s_id,
                             end_message_id=e_id,
                             total_messages=total_msgs,
+                            specific_message_ids=str(specific_ids) if specific_ids else None,
                         )
                         await transfer_manager.start_job(job.id)
                         body = json.dumps({"status": "ok", "job_id": job.id}) + "\n"
+            elif action == "clear-queued":
+                async with get_session() as session:
+                    res = await session.execute(
+                        select(TransferJob).where(TransferJob.status == JobStatus.QUEUED.value)
+                    )
+                    queued_jobs = list(res.scalars().all())
+                    for qj in queued_jobs:
+                        qj.status = JobStatus.CANCELLED.value
+                    cleared = len(queued_jobs)
+                body = json.dumps({"status": "ok", "cleared": cleared}) + "\n"
             else:
                 job_id = int(body_json.get("job_id", 0))
 

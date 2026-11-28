@@ -12,8 +12,10 @@
 
     body {
       font-family: 'Plus Jakarta Sans', -apple-system, system-ui, sans-serif;
-      background-color: var(--tg-theme-bg-color, #0b0f19);
-      background-image: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(14, 165, 233, 0.12), transparent);
+      background-color: var(--tg-theme-bg-color, #070b14);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% -15%, rgba(14, 165, 233, 0.14), transparent),
+        radial-gradient(ellipse 50% 35% at 95% 100%, rgba(99, 102, 241, 0.08), transparent);
       background-attachment: fixed;
       color: var(--tg-theme-text-color, #f1f5f9);
       min-height: 100dvh;
@@ -21,25 +23,19 @@
     }
 
     .glass-card {
-      background: var(--tg-theme-secondary-bg-color, rgba(17, 24, 39, 0.72));
+      background: var(--tg-theme-secondary-bg-color, rgba(15, 23, 42, 0.72));
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     @keyframes fadeSlideIn {
-      from {
-        opacity: 0;
-        transform: translateY(8px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     .tab-animate {
-      animation: fadeSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation: fadeSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
     .striped-progress {
@@ -61,13 +57,17 @@
       0% { background-position: 1rem 0; }
       100% { background-position: 0 0; }
     }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 9999px; }
   </style>
 </head>
 <body class="flex flex-col pb-12 text-slate-100">
 
-  <!-- Compact Header -->
-  <header class="sticky top-0 z-50 bg-[#0b0f19]/85 backdrop-blur-xl border-b border-white/[0.07] px-4 py-3">
-    <div class="max-w-4xl mx-auto flex items-center justify-between gap-3">
+  <!-- Header -->
+  <header class="sticky top-0 z-50 bg-[#070b14]/85 backdrop-blur-xl border-b border-white/[0.07] px-4 py-3">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
           <i class="fa-solid fa-paper-plane text-sm"></i>
@@ -75,7 +75,7 @@
         <div>
           <h1 class="font-bold text-sm sm:text-base text-white leading-tight">Transfer Manager</h1>
           <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span id="conn-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             <span id="conn-status-label" class="text-emerald-400 font-medium">Online</span>
             <span class="text-slate-600">•</span>
             <span id="ping-indicator" class="font-mono text-[10px]">--ms</span>
@@ -83,41 +83,44 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
-        <button onclick="openNewTransferModal()" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-95 text-white shadow-md shadow-sky-500/20 transition flex items-center gap-1.5">
-          <i class="fa-solid fa-plus"></i>
-          <span>New Transfer</span>
-        </button>
-        <button onclick="manualRefresh()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 border border-white/10 transition flex items-center gap-1.5">
-          <i id="refresh-icon" class="fa-solid fa-rotate-right text-sky-400"></i>
-          <span class="hidden sm:inline">Refresh</span>
-        </button>
-      </div>
+      <button onclick="manualRefresh()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 border border-white/10 transition flex items-center gap-1.5">
+        <i id="refresh-icon" class="fa-solid fa-rotate-right text-sky-400"></i>
+        <span class="hidden sm:inline">Refresh</span>
+      </button>
     </div>
 
-    <!-- Clean Single-Row Navigation -->
-    <nav class="max-w-4xl mx-auto flex items-center justify-start sm:justify-center gap-1.5 mt-3 overflow-x-auto">
+    <!-- Navigation -->
+    <nav class="max-w-5xl mx-auto flex items-center justify-start sm:justify-center gap-1.5 mt-3 overflow-x-auto">
       <button onclick="switchTab('transfers')" id="tab-btn-transfers" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-500 text-white transition flex items-center gap-1.5 whitespace-nowrap">
         <i class="fa-solid fa-bolt"></i> Transfers
         <span id="tab-badge-transfers" class="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono">0</span>
       </button>
+      <button onclick="switchTab('new')" id="tab-btn-new" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition flex items-center gap-1.5 whitespace-nowrap">
+        <i class="fa-solid fa-rocket"></i> New Task
+      </button>
+      <button onclick="switchTab('downloads')" id="tab-btn-downloads" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition flex items-center gap-1.5 whitespace-nowrap">
+        <i class="fa-solid fa-folder-open"></i> Downloads
+      </button>
       <button onclick="switchTab('history')" id="tab-btn-history" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition flex items-center gap-1.5 whitespace-nowrap">
         <i class="fa-solid fa-clock-rotate-left"></i> History
       </button>
-      <button onclick="switchTab('accounts')" id="tab-btn-accounts" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition flex items-center gap-1.5 whitespace-nowrap">
-        <i class="fa-solid fa-user-shield"></i> Accounts
-      </button>
       <button onclick="switchTab('system')" id="tab-btn-system" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 transition flex items-center gap-1.5 whitespace-nowrap">
-        <i class="fa-solid fa-gauge-high"></i> System
+        <i class="fa-solid fa-sliders"></i> System
       </button>
     </nav>
   </header>
 
-  <!-- Main Content (Only Active Tab Visible) -->
-  <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6">
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6">
 
-    <!-- TAB 1: TRANSFERS -->
-    <section id="tab-transfers" class="tab-content tab-animate space-y-4">
+    <!-- TAB 1: ACTIVE TRANSFERS -->
+    <section id="tab-transfers" class="tab-content tab-animate space-y-3">
+      <div id="transfers-toolbar" class="hidden flex items-center justify-between text-xs">
+        <span class="text-slate-400">Running in background — safe to close browser</span>
+        <button onclick="clearQueuedJobs()" id="clear-queued-btn" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10 transition">
+          Clear Queued
+        </button>
+      </div>
       <div id="active-jobs-list" class="space-y-3">
         <div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs">
           <i class="fa-solid fa-spinner fa-spin text-sky-400 text-lg mb-2 block"></i>
@@ -126,7 +129,141 @@
       </div>
     </section>
 
-    <!-- TAB 2: HISTORY -->
+    <!-- TAB 2: NEW TASK (FULL CONTROL + INLINE MESSAGE BROWSER) -->
+    <section id="tab-new" class="tab-content hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+        <!-- Left: Transfer / Download Config -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-wand-magic-sparkles text-sky-400"></i> Configure Task
+            </h2>
+            <button type="button" onclick="loadStudioChats(true)" class="text-[11px] text-sky-400 hover:underline">
+              <i class="fa-solid fa-rotate-right mr-1"></i>Refresh Chats
+            </button>
+          </div>
+
+          <form onsubmit="submitNewTransfer(event)" class="space-y-3 text-xs">
+            <div>
+              <label class="block text-slate-300 font-semibold mb-1">Source Channel / Group</label>
+              <input type="text" id="nt-search" oninput="filterStudioChats()" placeholder="Search source chats..." class="w-full mb-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+              <select id="nt-source" onchange="onSourceChange()" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500"></select>
+            </div>
+
+            <div id="nt-src-topic-wrap" class="hidden">
+              <label class="block text-slate-300 font-semibold mb-1">Source Topic</label>
+              <select id="nt-src-topic" onchange="loadChannelMessages(0)" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500"></select>
+            </div>
+
+            <div>
+              <label class="block text-slate-300 font-semibold mb-1">Destination</label>
+              <select id="nt-dest" onchange="onDestChange()" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
+                <option value="0">💾 Local Downloads Folder</option>
+              </select>
+              <p id="nt-local-path-hint" class="mt-1 text-[11px] text-slate-400 font-mono truncate"></p>
+            </div>
+
+            <div id="nt-dst-topic-wrap" class="hidden">
+              <label class="block text-slate-300 font-semibold mb-1">Destination Topic</label>
+              <select id="nt-dst-topic" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500"></select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-slate-300 font-semibold mb-1">Content</label>
+                <select id="nt-content" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
+                  <option value="video">📹 Videos Only</option>
+                  <option value="all">📦 Everything</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-300 font-semibold mb-1">Duplicates</label>
+                <select id="nt-dup" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
+                  <option value="skip">⏭ Skip Existing</option>
+                  <option value="overwrite">🔄 Transfer Again</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-slate-300 font-semibold mb-1">Start Msg ID</label>
+                <input type="number" id="nt-start-id" placeholder="All if empty" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+              </div>
+              <div>
+                <label class="block text-slate-300 font-semibold mb-1">End Msg ID</label>
+                <input type="number" id="nt-end-id" placeholder="All if empty" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+              </div>
+            </div>
+
+            <button type="submit" id="nt-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 transition">
+              <i class="fa-solid fa-rocket"></i> Start Background Task
+            </button>
+          </form>
+        </div>
+
+        <!-- Right: Inline Channel Message Browser -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-list-ul text-sky-400"></i> Channel Browser
+            </h2>
+            <div class="flex items-center gap-1.5 text-[11px]">
+              <button type="button" onclick="toggleBrowserVideo()" id="br-vid-btn" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/30 font-semibold">
+                📹 Videos Only
+              </button>
+              <button type="button" onclick="toggleBrowserOrder()" id="br-order-btn" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-white/10 font-semibold">
+                ⬆️ Oldest
+              </button>
+              <button type="button" onclick="loadChannelMessages(0)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10">
+                <i class="fa-solid fa-rotate-right"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs">
+            <input type="text" id="br-search" onkeydown="if(event.key==='Enter'){event.preventDefault();loadChannelMessages(0)}" placeholder="Search messages in channel..." class="flex-1 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+            <input type="number" id="br-jump" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpBrowserId()}" placeholder="Jump ID" class="w-24 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+            <button type="button" onclick="jumpBrowserId()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-white/10">Go</button>
+          </div>
+
+          <div class="text-[11px] text-slate-400 flex items-center justify-between">
+            <span>Click a message to set <strong class="text-slate-200">Start ID</strong>, Shift-click (or click again) to set <strong class="text-slate-200">End ID</strong>.</span>
+          </div>
+
+          <div id="br-list" class="flex-1 max-h-[380px] overflow-y-auto divide-y divide-white/[0.06] rounded-xl bg-slate-950/40 border border-white/5">
+            <div class="p-8 text-center text-slate-400 text-xs">Select a source channel to browse its messages.</div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs pt-1">
+            <button type="button" onclick="browserPrev()" id="br-prev-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40" disabled>◀ Prev</button>
+            <span id="br-page-label" class="text-slate-400 font-mono text-[11px]">Page 1</span>
+            <button type="button" onclick="browserNext()" id="br-next-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40" disabled>Next ▶</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 3: LOCAL DOWNLOADS EXPLORER -->
+    <section id="tab-downloads" class="tab-content hidden space-y-3">
+      <div class="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <span class="text-slate-400 block text-[11px]">Download Storage Location:</span>
+          <code id="dl-base-dir" class="text-sky-400 font-mono font-semibold break-all">Loading...</code>
+        </div>
+        <button onclick="fetchDownloads()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 shrink-0">
+          <i class="fa-solid fa-rotate-right mr-1"></i> Refresh
+        </button>
+      </div>
+
+      <div id="downloads-folders-list" class="space-y-3">
+        <div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs">Loading downloaded files...</div>
+      </div>
+    </section>
+
+    <!-- TAB 4: HISTORY -->
     <section id="tab-history" class="tab-content hidden space-y-3">
       <div class="flex items-center justify-between gap-2">
         <div class="relative flex-1 max-w-xs">
@@ -143,36 +280,34 @@
       </div>
     </section>
 
-    <!-- TAB 3: ACCOUNTS -->
-    <section id="tab-accounts" class="tab-content hidden space-y-3">
-      <div id="accounts-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs sm:col-span-2">Loading accounts...</div>
+    <!-- TAB 5: SYSTEM & ACCOUNTS -->
+    <section id="tab-system" class="tab-content hidden space-y-4">
+      <div class="glass-card rounded-2xl p-5 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5">
+          <span class="text-slate-400">Engine Status</span>
+          <div class="text-sm font-bold text-emerald-400 mt-1" id="sys-status">Healthy</div>
+        </div>
+        <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5">
+          <span class="text-slate-400">Uptime</span>
+          <div class="text-sm font-bold font-mono text-white mt-1" id="sys-uptime">--</div>
+        </div>
+        <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5">
+          <span class="text-slate-400">Cryptg C-Speed</span>
+          <div class="text-sm font-bold text-sky-400 mt-1">Enabled</div>
+        </div>
       </div>
-    </section>
 
-    <!-- TAB 4: SYSTEM -->
-    <section id="tab-system" class="tab-content hidden space-y-3">
-      <div class="glass-card rounded-2xl p-5 space-y-4">
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-          <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5">
-            <span class="text-slate-400">Status</span>
-            <div class="text-sm font-bold text-emerald-400 mt-1" id="sys-status">Healthy</div>
-          </div>
-          <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5">
-            <span class="text-slate-400">Uptime</span>
-            <div class="text-sm font-bold font-mono text-white mt-1" id="sys-uptime">--</div>
-          </div>
-          <div class="bg-slate-900/60 p-3.5 rounded-xl border border-white/5">
-            <span class="text-slate-400">Cryptg C-Speed</span>
-            <div class="text-sm font-bold text-sky-400 mt-1">Enabled</div>
-          </div>
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Connected Telegram Accounts</h3>
+        <div id="accounts-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="glass-card rounded-2xl p-6 text-center text-slate-400 text-xs sm:col-span-2">Loading accounts...</div>
         </div>
       </div>
     </section>
 
   </main>
 
-  <!-- Minimal Toast -->
+  <!-- Toast -->
   <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-200 pointer-events-none">
     <div class="glass-card border border-white/10 text-white px-3.5 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium">
       <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
@@ -185,12 +320,23 @@
     if (tg) {
       tg.ready();
       tg.expand();
-      if (tg.setHeaderColor) tg.setHeaderColor('#0b0f19');
-      if (tg.setBackgroundColor) tg.setBackgroundColor('#0b0f19');
+      if (tg.setHeaderColor) tg.setHeaderColor('#070b14');
+      if (tg.setBackgroundColor) tg.setBackgroundColor('#070b14');
     }
 
     let globalHistory = [];
     let isPolling = false;
+    let downloadBaseDir = '';
+
+    // Studio & Browser state
+    let studioChats = [];
+    let studioAccountId = null;
+    let studioChatsLoaded = false;
+    let brOrder = 'asc';
+    let brVideoOnly = true;
+    let brOffsetStack = [0];
+    let brNextAdvanceId = 0;
+    let brClickTarget = 'start';
 
     function showToast(msg, isSuccess = true) {
       const toast = document.getElementById('toast');
@@ -226,18 +372,22 @@
         activeBtn.classList.add('bg-sky-500', 'text-white');
       }
 
+      if (tabId === 'new' && !studioChatsLoaded) loadStudioChats(false);
+      if (tabId === 'downloads') fetchDownloads();
       if (tabId === 'history') fetchHistory();
-      if (tabId === 'accounts') fetchAccounts();
-      if (tabId === 'system') fetchSystem();
+      if (tabId === 'system') { fetchSystem(); fetchAccounts(); }
     }
 
     async function manualRefresh() {
       const icon = document.getElementById('refresh-icon');
       icon.classList.add('fa-spin');
       await fetchStatus();
-      setTimeout(() => icon.classList.remove('fa-spin'), 500);
+      setTimeout(() => icon.classList.remove('fa-spin'), 450);
     }
 
+    // -------------------------------------------------------------------------
+    // Active Transfers
+    // -------------------------------------------------------------------------
     async function fetchStatus() {
       if (isPolling) return;
       isPolling = true;
@@ -249,15 +399,21 @@
         document.getElementById('ping-indicator').innerText = `${latency}ms`;
         document.getElementById('conn-status-label').innerText = "Online";
         document.getElementById('conn-status-label').className = "text-emerald-400 font-medium";
+        document.getElementById('conn-dot').className = "w-1.5 h-1.5 rounded-full bg-emerald-400";
 
         if (!res.ok) throw new Error('API unavailable');
         const data = await res.json();
+        if (data.download_dir) {
+          downloadBaseDir = data.download_dir;
+          updateLocalPathHint();
+        }
         const jobs = data.jobs || [];
         document.getElementById('tab-badge-transfers').innerText = jobs.length;
         renderActiveJobs(jobs);
       } catch (e) {
         document.getElementById('conn-status-label').innerText = "Offline";
         document.getElementById('conn-status-label').className = "text-amber-400 font-medium";
+        document.getElementById('conn-dot').className = "w-1.5 h-1.5 rounded-full bg-amber-400";
       } finally {
         isPolling = false;
       }
@@ -265,16 +421,27 @@
 
     function renderActiveJobs(jobs) {
       const container = document.getElementById('active-jobs-list');
+      const toolbar = document.getElementById('transfers-toolbar');
+      const clearBtn = document.getElementById('clear-queued-btn');
+
       if (!jobs || jobs.length === 0) {
+        toolbar.classList.add('hidden');
         container.innerHTML = `
-          <div class="glass-card rounded-2xl p-10 text-center text-slate-400 space-y-2">
+          <div class="glass-card rounded-2xl p-10 text-center text-slate-400 space-y-3">
             <i class="fa-solid fa-circle-check text-emerald-400 text-2xl block"></i>
             <p class="text-sm font-semibold text-white">No Active Transfers</p>
-            <p class="text-xs text-slate-400">Start a transfer or local download from the Telegram bot.</p>
+            <p class="text-xs text-slate-400">Everything runs in the background even if you close this tab.</p>
+            <button onclick="switchTab('new')" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition">
+              <i class="fa-solid fa-rocket mr-1"></i> Start New Task
+            </button>
           </div>
         `;
         return;
       }
+
+      toolbar.classList.remove('hidden');
+      const hasQueued = jobs.some(j => j.status === 'QUEUED');
+      clearBtn.classList.toggle('hidden', !hasQueued);
 
       container.innerHTML = jobs.map(j => {
         const total = j.total || 0;
@@ -283,6 +450,22 @@
         const isPaused = j.status === 'PAUSED';
         const isRunning = j.status === 'RUNNING';
         const pct = isCompleted ? 100 : (total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0);
+
+        let fileBar = '';
+        if (j.file_progress) {
+          const fp = j.file_progress;
+          fileBar = `
+            <div class="mt-2 p-2.5 rounded-xl bg-slate-950/60 border border-white/5 space-y-1 text-[11px]">
+              <div class="flex justify-between items-center gap-2">
+                <span class="text-slate-300 truncate"><i class="fa-solid fa-${fp.is_upload ? 'arrow-up text-indigo-400' : 'arrow-down text-sky-400'} mr-1"></i>${fp.file_name}</span>
+                <span class="font-mono text-sky-400 shrink-0">${fp.percent}% • ${fp.speed_mb} MB/s</span>
+              </div>
+              <div class="w-full bg-slate-900 rounded-full h-1.5 overflow-hidden">
+                <div class="bg-sky-400 h-full transition-all duration-300" style="width: ${fp.percent}%;"></div>
+              </div>
+            </div>
+          `;
+        }
 
         return `
           <div class="glass-card rounded-2xl p-4 sm:p-5 border-l-4 ${isCompleted ? 'border-l-emerald-500' : (isPaused ? 'border-l-amber-500' : 'border-l-sky-500')} space-y-3">
@@ -323,6 +506,7 @@
                 ${j.speed ? `<span class="font-mono text-slate-300">${j.speed}</span>` : ''}
               </div>
             </div>
+            ${fileBar}
           </div>
         `;
       }).join('');
@@ -343,14 +527,24 @@
     }
 
     function confirmCancelJob(jobId) {
-      if (confirm(`Cancel Transfer #${jobId}?`)) {
-        toggleJob(jobId, 'cancel');
+      if (confirm(`Cancel Transfer #${jobId}?`)) toggleJob(jobId, 'cancel');
+    }
+
+    async function clearQueuedJobs() {
+      if (!confirm('Cancel all queued jobs?')) return;
+      try {
+        const res = await fetch('/api/jobs/clear-queued', { method: 'POST', body: '{}' });
+        const data = await res.json();
+        showToast(`Cleared ${data.cleared || 0} queued jobs`);
+        fetchStatus();
+      } catch (e) {
+        showToast('Failed to clear queue', false);
       }
     }
 
     async function retryFailedJob(jobId) {
       try {
-        await fetch(`/api/jobs/retry-failed`, {
+        await fetch('/api/jobs/retry-failed', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({job_id: jobId})
@@ -362,6 +556,314 @@
       }
     }
 
+    // -------------------------------------------------------------------------
+    // New Task Studio + Channel Browser
+    // -------------------------------------------------------------------------
+    async function loadStudioChats(refresh = false) {
+      const srcSelect = document.getElementById('nt-source');
+      srcSelect.innerHTML = '<option value="">Loading chats...</option>';
+      try {
+        const res = await fetch(`/api/chats${refresh ? '?refresh=true' : ''}`);
+        const data = await res.json();
+        if (data.status !== 'ok' || !data.chats) {
+          srcSelect.innerHTML = `<option value="">${data.message || 'Could not load chats'}</option>`;
+          return;
+        }
+        studioAccountId = data.account_id;
+        studioChats = data.chats;
+        studioChatsLoaded = true;
+        renderStudioChats(studioChats);
+        if (studioChats.length > 0) onSourceChange();
+      } catch (e) {
+        srcSelect.innerHTML = '<option value="">Failed to load chats</option>';
+      }
+    }
+
+    function filterStudioChats() {
+      const q = (document.getElementById('nt-search').value || '').toLowerCase().trim();
+      const filtered = q ? studioChats.filter(c => c.title.toLowerCase().includes(q) || String(c.id).includes(q)) : studioChats;
+      renderStudioChats(filtered);
+    }
+
+    function renderStudioChats(chats) {
+      const srcSelect = document.getElementById('nt-source');
+      const dstSelect = document.getElementById('nt-dest');
+      srcSelect.innerHTML = chats.length
+        ? chats.map(c => `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`).join('')
+        : '<option value="">No matching chats</option>';
+
+      const postable = studioChats.filter(c => c.can_post);
+      dstSelect.innerHTML = '<option value="0">💾 Local Downloads Folder</option>' +
+        postable.map(c => `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`).join('');
+      updateLocalPathHint();
+    }
+
+    async function onSourceChange() {
+      const srcId = document.getElementById('nt-source').value;
+      updateLocalPathHint();
+      const chat = studioChats.find(c => String(c.id) === String(srcId));
+      const topicWrap = document.getElementById('nt-src-topic-wrap');
+      const topicSelect = document.getElementById('nt-src-topic');
+      topicWrap.classList.add('hidden');
+      topicSelect.innerHTML = '<option value="">All Topics</option>';
+
+      if (chat && chat.is_forum) {
+        try {
+          const res = await fetch(`/api/topics?account_id=${studioAccountId}&chat_id=${srcId}`);
+          const data = await res.json();
+          if (data.topics && data.topics.length > 0) {
+            topicSelect.innerHTML = '<option value="">🌐 All Topics</option>' +
+              data.topics.map(t => `<option value="${t.id}">🧵 ${t.title}</option>`).join('');
+            topicWrap.classList.remove('hidden');
+          }
+        } catch (e) {}
+      }
+
+      brOffsetStack = [0];
+      loadChannelMessages(0);
+    }
+
+    async function onDestChange() {
+      updateLocalPathHint();
+      const dstId = document.getElementById('nt-dest').value;
+      const chat = studioChats.find(c => String(c.id) === String(dstId));
+      const topicWrap = document.getElementById('nt-dst-topic-wrap');
+      const topicSelect = document.getElementById('nt-dst-topic');
+      topicWrap.classList.add('hidden');
+      topicSelect.innerHTML = '<option value="">Default / General</option>';
+
+      if (dstId !== '0' && chat && chat.is_forum) {
+        try {
+          const res = await fetch(`/api/topics?account_id=${studioAccountId}&chat_id=${dstId}`);
+          const data = await res.json();
+          if (data.topics && data.topics.length > 0) {
+            topicSelect.innerHTML = '<option value="">General</option>' +
+              data.topics.map(t => `<option value="${t.id}">🧵 ${t.title}</option>`).join('');
+            topicWrap.classList.remove('hidden');
+          }
+        } catch (e) {}
+      }
+    }
+
+    function updateLocalPathHint() {
+      const dstId = document.getElementById('nt-dest')?.value || '0';
+      const hint = document.getElementById('nt-local-path-hint');
+      if (!hint) return;
+      if (dstId === '0' && downloadBaseDir) {
+        const srcSelect = document.getElementById('nt-source');
+        const srcTitle = srcSelect?.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || 'Channel';
+        hint.innerText = `Saves to: ${downloadBaseDir}/${srcTitle}/`;
+      } else {
+        hint.innerText = '';
+      }
+    }
+
+    function toggleBrowserVideo() {
+      brVideoOnly = !brVideoOnly;
+      const btn = document.getElementById('br-vid-btn');
+      btn.innerText = brVideoOnly ? '📹 Videos Only' : '📦 All Types';
+      btn.className = brVideoOnly
+        ? 'px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/30 font-semibold'
+        : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-white/10 font-semibold';
+      brOffsetStack = [0];
+      loadChannelMessages(0);
+    }
+
+    function toggleBrowserOrder() {
+      brOrder = brOrder === 'asc' ? 'desc' : 'asc';
+      document.getElementById('br-order-btn').innerText = brOrder === 'asc' ? '⬆️ Oldest' : '⬇️ Newest';
+      brOffsetStack = [0];
+      loadChannelMessages(0);
+    }
+
+    function jumpBrowserId() {
+      const val = parseInt(document.getElementById('br-jump').value, 10);
+      if (!val || val < 1) return;
+      const offset = brOrder === 'asc' ? Math.max(0, val - 1) : val + 1;
+      brOffsetStack = [offset];
+      loadChannelMessages(offset);
+    }
+
+    function browserNext() {
+      if (!brNextAdvanceId) return;
+      brOffsetStack.push(brNextAdvanceId);
+      loadChannelMessages(brNextAdvanceId);
+    }
+
+    function browserPrev() {
+      if (brOffsetStack.length <= 1) return;
+      brOffsetStack.pop();
+      const prevOffset = brOffsetStack[brOffsetStack.length - 1];
+      loadChannelMessages(prevOffset);
+    }
+
+    async function loadChannelMessages(offsetId = 0) {
+      const srcId = document.getElementById('nt-source').value;
+      const list = document.getElementById('br-list');
+      if (!srcId) return;
+
+      list.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs"><i class="fa-solid fa-spinner fa-spin text-sky-400 mr-1.5"></i>Loading messages...</div>';
+      const search = encodeURIComponent(document.getElementById('br-search').value || '');
+      const threadId = document.getElementById('nt-src-topic').value || '';
+
+      try {
+        const res = await fetch(`/api/messages?account_id=${studioAccountId}&chat_id=${srcId}&offset_id=${offsetId}&order=${brOrder}&video_only=${brVideoOnly}&search=${search}&thread_id=${threadId}`);
+        const data = await res.json();
+        const msgs = data.messages || [];
+
+        document.getElementById('br-page-label').innerText = `Page ${brOffsetStack.length}`;
+        document.getElementById('br-prev-btn').disabled = brOffsetStack.length <= 1;
+        document.getElementById('br-next-btn').disabled = msgs.length < 25;
+
+        if (msgs.length > 0) {
+          brNextAdvanceId = brOrder === 'asc'
+            ? Math.max(...msgs.map(m => m.id))
+            : Math.min(...msgs.map(m => m.id));
+        }
+
+        if (!msgs.length) {
+          list.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No messages found on this page. Try switching Oldest/Newest or turning off Videos Only.</div>';
+          return;
+        }
+
+        const icons = { video: '📹', photo: '🖼', document: '📄', audio: '🎵', text: '💬' };
+        list.innerHTML = msgs.map(m => {
+          const ic = icons[m.type] || '📁';
+          const title = m.filename || m.caption || `(${m.type})`;
+          const sz = m.size_mb ? `<span class="text-sky-400 font-mono">${m.size_mb} MB</span>` : '';
+          return `
+            <div onclick="pickMsgId(${m.id}, event)" class="p-2.5 hover:bg-sky-500/10 cursor-pointer flex items-center justify-between gap-2 text-xs transition">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-[11px] shrink-0">#${m.id}</span>
+                <span class="shrink-0">${ic}</span>
+                <span class="text-slate-200 truncate">${title}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 text-[11px] text-slate-400">
+                ${sz}
+                <span class="hidden sm:inline font-mono">${m.date.slice(5, 16)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        list.innerHTML = '<div class="p-8 text-center text-rose-400 text-xs">Failed to load messages.</div>';
+      }
+    }
+
+    function pickMsgId(id, evt) {
+      const startInput = document.getElementById('nt-start-id');
+      const endInput = document.getElementById('nt-end-id');
+      if (evt.shiftKey || brClickTarget === 'end') {
+        endInput.value = id;
+        brClickTarget = 'start';
+        showToast(`End ID set to #${id}`);
+      } else {
+        startInput.value = id;
+        if (!endInput.value) endInput.value = id;
+        brClickTarget = 'end';
+        showToast(`Start ID set to #${id} (click another for End ID)`);
+      }
+    }
+
+    async function submitNewTransfer(e) {
+      e.preventDefault();
+      const btn = document.getElementById('nt-submit-btn');
+      const srcSelect = document.getElementById('nt-source');
+      const dstSelect = document.getElementById('nt-dest');
+      const sourceId = srcSelect.value;
+      if (!sourceId) {
+        showToast('Select a source channel first', false);
+        return;
+      }
+      const sourceTitle = srcSelect.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || sourceId;
+      const destId = dstSelect.value || '0';
+      const destTitle = destId === '0'
+        ? '💾 Downloads Folder'
+        : (dstSelect.options[dstSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || destId);
+
+      const srcTopicSel = document.getElementById('nt-src-topic');
+      const dstTopicSel = document.getElementById('nt-dst-topic');
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Starting...';
+
+      try {
+        const res = await fetch('/api/jobs/create', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            account_id: studioAccountId,
+            source_chat_id: Number(sourceId),
+            source_chat_title: sourceTitle,
+            source_thread_id: srcTopicSel.value ? Number(srcTopicSel.value) : null,
+            source_topic_name: srcTopicSel.value ? srcTopicSel.options[srcTopicSel.selectedIndex]?.text.replace(/^🧵\s*/, '') : null,
+            destination_chat_id: Number(destId),
+            destination_chat_title: destTitle,
+            destination_thread_id: dstTopicSel.value ? Number(dstTopicSel.value) : null,
+            topic_name: dstTopicSel.value ? dstTopicSel.options[dstTopicSel.selectedIndex]?.text.replace(/^🧵\s*/, '') : null,
+            content_types: document.getElementById('nt-content').value,
+            start_message_id: document.getElementById('nt-start-id').value || null,
+            end_message_id: document.getElementById('nt-end-id').value || null,
+            duplicate_mode: document.getElementById('nt-dup').value,
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast(`Started Task #${data.job_id} in background!`);
+          switchTab('transfers');
+          fetchStatus();
+        } else {
+          showToast(data.message || 'Could not start job', false);
+        }
+      } catch (err) {
+        showToast(`Error: ${err}`, false);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-rocket"></i> Start Background Task';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Local Downloads Explorer
+    // -------------------------------------------------------------------------
+    async function fetchDownloads() {
+      const container = document.getElementById('downloads-folders-list');
+      try {
+        const res = await fetch('/api/downloads');
+        const data = await res.json();
+        document.getElementById('dl-base-dir').innerText = data.base_dir || '~/Downloads';
+        const folders = data.folders || [];
+        if (!folders.length) {
+          container.innerHTML = '<div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs">No downloaded channel folders found yet.</div>';
+          return;
+        }
+        container.innerHTML = folders.map(f => `
+          <div class="glass-card rounded-2xl p-4 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white text-sm truncate"><i class="fa-solid fa-folder text-amber-400 mr-1.5"></i>${f.name}</div>
+                <div class="text-[11px] text-slate-400 font-mono truncate">${f.path}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-sky-400 font-mono text-[11px] shrink-0">${f.file_count} files • ${f.total_mb} MB</span>
+            </div>
+            <div class="divide-y divide-white/[0.05] bg-slate-950/40 rounded-xl border border-white/5 max-h-48 overflow-y-auto">
+              ${f.files.map(file => `
+                <div class="px-3 py-1.5 flex items-center justify-between gap-2">
+                  <span class="text-slate-300 truncate">${file.name}</span>
+                  <span class="text-slate-400 font-mono text-[11px] shrink-0">${file.size_mb} MB</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        container.innerHTML = '<div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs">Could not load downloads.</div>';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // History & System
+    // -------------------------------------------------------------------------
     async function fetchHistory() {
       try {
         const res = await fetch('/api/history');
@@ -415,7 +917,7 @@
         const list = document.getElementById('accounts-list');
         const accounts = data.accounts || [];
         if (accounts.length === 0) {
-          list.innerHTML = '<div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs sm:col-span-2">No connected accounts. Send /connect in the bot.</div>';
+          list.innerHTML = '<div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-xs sm:col-span-2">No connected accounts.</div>';
           return;
         }
         list.innerHTML = accounts.map(acc => `
@@ -440,181 +942,8 @@
       } catch (e) {}
     }
 
-    // New Transfer Modal Logic
-    let cachedChats = [];
-    let selectedAccountId = null;
-
-    async function openNewTransferModal() {
-      if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
-      document.getElementById('new-transfer-modal').classList.remove('hidden');
-      await loadModalChats();
-    }
-
-    function closeNewTransferModal() {
-      document.getElementById('new-transfer-modal').classList.add('hidden');
-    }
-
-    async function loadModalChats(refresh = false) {
-      const srcSelect = document.getElementById('nt-source');
-      const dstSelect = document.getElementById('nt-dest');
-      srcSelect.innerHTML = '<option value="">Loading chats...</option>';
-
-      try {
-        const res = await fetch(`/api/chats${refresh ? '?refresh=true' : ''}`);
-        const data = await res.json();
-        if (data.status !== 'ok' || !data.chats) {
-          srcSelect.innerHTML = `<option value="">${data.message || 'Could not load chats'}</option>`;
-          return;
-        }
-        selectedAccountId = data.account_id;
-        cachedChats = data.chats;
-        renderChatOptions(cachedChats);
-      } catch (e) {
-        srcSelect.innerHTML = '<option value="">Failed to load chats</option>';
-      }
-    }
-
-    function filterModalChats() {
-      const q = (document.getElementById('nt-search').value || '').toLowerCase().trim();
-      const filtered = q ? cachedChats.filter(c => c.title.toLowerCase().includes(q) || String(c.id).includes(q)) : cachedChats;
-      renderChatOptions(filtered);
-    }
-
-    function renderChatOptions(chats) {
-      const srcSelect = document.getElementById('nt-source');
-      const dstSelect = document.getElementById('nt-dest');
-
-      if (!chats.length) {
-        srcSelect.innerHTML = '<option value="">No matching chats</option>';
-      } else {
-        srcSelect.innerHTML = chats.map(c =>
-          `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`
-        ).join('');
-      }
-
-      const postable = cachedChats.filter(c => c.can_post);
-      dstSelect.innerHTML = '<option value="0">💾 Local Downloads Folder</option>' +
-        postable.map(c => `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`).join('');
-    }
-
-    async function submitNewTransfer(e) {
-      e.preventDefault();
-      const btn = document.getElementById('nt-submit-btn');
-      const srcSelect = document.getElementById('nt-source');
-      const dstSelect = document.getElementById('nt-dest');
-      const sourceId = srcSelect.value;
-      if (!sourceId) {
-        showToast('Please select a source channel or group', false);
-        return;
-      }
-      const sourceTitle = srcSelect.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || sourceId;
-      const destId = dstSelect.value || '0';
-      const destTitle = destId === '0'
-        ? '💾 Downloads Folder'
-        : (dstSelect.options[dstSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || destId);
-
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Starting...';
-
-      try {
-        const res = await fetch('/api/jobs/create', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            account_id: selectedAccountId,
-            source_chat_id: Number(sourceId),
-            source_chat_title: sourceTitle,
-            destination_chat_id: Number(destId),
-            destination_chat_title: destTitle,
-            content_types: document.getElementById('nt-content').value,
-            start_message_id: document.getElementById('nt-start-id').value || null,
-            end_message_id: document.getElementById('nt-end-id').value || null,
-            duplicate_mode: document.getElementById('nt-dup').value,
-          })
-        });
-        const data = await res.json();
-        if (data.status === 'ok') {
-          showToast(`Started Job #${data.job_id} in background!`);
-          closeNewTransferModal();
-          switchTab('transfers');
-          fetchStatus();
-        } else {
-          showToast(data.message || 'Could not start job', false);
-        }
-      } catch (err) {
-        showToast(`Error: ${err}`, false);
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-rocket"></i> Start Background Transfer';
-      }
-    }
-
     fetchStatus();
     setInterval(fetchStatus, 3000);
   </script>
-
-  <!-- New Transfer / Local Download Modal -->
-  <div id="new-transfer-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-    <div class="glass-card w-full max-w-md rounded-2xl p-5 space-y-4 border border-white/10 shadow-2xl tab-animate">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-bold text-white flex items-center gap-2">
-          <i class="fa-solid fa-rocket text-sky-400"></i> New Transfer / Download
-        </h3>
-        <button onclick="closeNewTransferModal()" class="text-slate-400 hover:text-white text-sm">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <form onsubmit="submitNewTransfer(event)" class="space-y-3 text-xs">
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-slate-300 font-semibold">Search & Select Source</label>
-            <button type="button" onclick="loadModalChats(true)" class="text-[11px] text-sky-400 hover:underline">Refresh Chats</button>
-          </div>
-          <input type="text" id="nt-search" oninput="filterModalChats()" placeholder="Filter channels or groups..." class="w-full mb-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
-          <select id="nt-source" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500"></select>
-        </div>
-
-        <div>
-          <label class="block text-slate-300 font-semibold mb-1">Destination</label>
-          <select id="nt-dest" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
-            <option value="0">💾 Local Downloads Folder</option>
-          </select>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-slate-300 font-semibold mb-1">Content Type</label>
-            <select id="nt-content" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
-              <option value="video">📹 Videos Only</option>
-              <option value="all">📦 Everything</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-slate-300 font-semibold mb-1">Duplicates</label>
-            <select id="nt-dup" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
-              <option value="skip">⏭ Skip Existing</option>
-              <option value="overwrite">🔄 Transfer Again</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-slate-300 font-semibold mb-1">Start Msg ID (Optional)</label>
-            <input type="number" id="nt-start-id" placeholder="e.g. 12" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
-          </div>
-          <div>
-            <label class="block text-slate-300 font-semibold mb-1">End Msg ID (Optional)</label>
-            <input type="number" id="nt-end-id" placeholder="e.g. 25" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
-          </div>
-        </div>
-
-        <button type="submit" id="nt-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 transition">
-          <i class="fa-solid fa-rocket"></i> Start Background Transfer
-        </button>
-      </form>
-    </div>
-  </div>
 </body>
 </html>
