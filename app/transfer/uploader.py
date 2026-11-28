@@ -138,6 +138,17 @@ class FastMediaUploader:
             nonlocal uploaded_bytes
 
             while not part_queue.empty():
+                if job_id:
+                    from app.transfer.worker import transfer_worker
+                    if transfer_worker.is_cancelled(job_id):
+                        while not part_queue.empty():
+                            try:
+                                part_queue.get_nowait()
+                                part_queue.task_done()
+                            except Exception:
+                                break
+                        raise asyncio.CancelledError(f"Upload for job {job_id} was cancelled.")
+
                 try:
                     part_idx = part_queue.get_nowait()
                 except asyncio.QueueEmpty:

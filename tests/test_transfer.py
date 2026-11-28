@@ -464,6 +464,67 @@ async def test_retry_failed_messages_creates_targeted_job():
         await engine.dispose()
 
 
+@pytest.mark.asyncio
+async def test_cancel_running_job_immediately():
+    """Verify that calling cancel_job immediately cancels a RUNNING job in database and worker."""
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+    from app.database import Base
+    import app.transfer.manager as tm_module
+    from app.models.transfer_job import TransferJob, JobStatus
+    from app.transfer.worker import transfer_worker
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    session_factory = async_sessionmaker(
+        bind=engine, class_=AsyncSession, expire_on_commit=False
+    )
+
+    from contextlib import asynccontextmanager
+    @asynccontextmanager
+    async def mock_get_session():
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    original_get_session = tm_module.get_session
+    tm_module.get_session = mock_get_session
+
+    try:
+        manager = tm_module.TransferManager()
+        job = await manager.create_job(
+            owner_id=1,
+            telegram_account_id=1,
+            source_chat_id=-1001,
+            source_chat_title="Src",
+            destination_chat_id=-1002,
+            destination_chat_title="Dst",
+            total_messages=10,
+        )
+        async with mock_get_session() as s:
+            db_j = await s.get(TransferJob, job.id)
+            db_j.status = JobStatus.RUNNING.value
+            await s.commit()
+
+        # Cancel running job
+        cancelled = await manager.cancel_job(job.id)
+        assert cancelled is True
+        assert transfer_worker.is_cancelled(job.id) is True
+
+        # Database must immediately reflect CANCELLED status
+        fetched = await manager.get_job(job.id)
+        assert fetched.status == JobStatus.CANCELLED.value
+    finally:
+        tm_module.get_session = original_get_session
+        await engine.dispose()
+
+
+
 
 
 

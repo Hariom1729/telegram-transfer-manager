@@ -32,6 +32,7 @@ class TransferWorker:
         self._cancel_flags: Dict[int, bool] = {}
         self._active_trackers: Dict[int, ProgressTracker] = {}
         self._progress_callbacks: Dict[int, Callable[[str, any], Coroutine]] = {}
+        self._active_tasks: Dict[int, asyncio.Task] = {}
 
     def register_progress_callback(
         self, job_id: int, callback: Callable[[str, any], Coroutine]
@@ -43,9 +44,18 @@ class TransferWorker:
         """Signal a running job to pause gracefully at the next safe boundary."""
         self._pause_flags[job_id] = True
 
+    def is_cancelled(self, job_id: Optional[int]) -> bool:
+        """Check if cancellation has been requested for a job."""
+        if job_id is None:
+            return False
+        return bool(self._cancel_flags.get(job_id, False))
+
     def request_cancel(self, job_id: int) -> None:
-        """Signal a running job to cancel immediately."""
+        """Signal a running job to cancel immediately and abort its in-flight task."""
         self._cancel_flags[job_id] = True
+        task = self._active_tasks.get(job_id)
+        if task and not task.done():
+            task.cancel()
 
     def get_tracker(self, job_id: int) -> Optional[ProgressTracker]:
         """Get live tracker for a running job."""
@@ -55,6 +65,7 @@ class TransferWorker:
         """Main execution loop for a transfer job with robust pre-validation and state progression."""
         self._pause_flags[job_id] = False
         self._cancel_flags[job_id] = False
+        self._active_tasks[job_id] = asyncio.current_task()
 
         async with get_session() as session:
             res = await session.execute(
@@ -410,6 +421,7 @@ class TransferWorker:
                             operation=do_copy,
                             job_id=job.id,
                             message_id=msg.id,
+                            is_cancelled=lambda: self.is_cancelled(job.id),
                         )
                     finally:
                         tracker.clear_download_progress()
@@ -436,6 +448,11 @@ class TransferWorker:
                     else:
                         tracker.skipped_messages += 1
 
+                except asyncio.CancelledError:
+                    logger.info("Transfer job %s was cancelled during message %s processing.", job_id, msg.id)
+                    await self._cancel_job(job_id)
+                    await tracker.update(force=True, status_label="CANCELLED")
+                    return
                 except Exception as err:
                     # Message failed: record error
                     logger.error(
@@ -473,10 +490,17 @@ class TransferWorker:
             duration = time.time() - start_time
             await self._complete_job(job_id, tracker, duration, failed_ids=failed_ids)
 
+        except asyncio.CancelledError:
+            logger.info("Job %s loop aborted due to cancellation.", job_id)
+            await self._cancel_job(job_id)
+            tracker = self._active_trackers.get(job_id)
+            if tracker:
+                await tracker.update(force=True, status_label="CANCELLED")
         except Exception as fatal_e:
             logger.error("Job %s encountered fatal loop error: %s", job_id, fatal_e)
             await self._fail_job(job_id, str(fatal_e))
         finally:
+            self._active_tasks.pop(job_id, None)
             self._active_trackers.pop(job_id, None)
 
     async def _persist_step(

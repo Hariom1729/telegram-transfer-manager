@@ -32,12 +32,38 @@ class RetryExecutor:
         )
         self.backoff_base = backoff_base
 
+    async def _interruptible_sleep(
+        self, seconds: float, is_cancelled: Optional[Callable[[], bool]] = None
+    ) -> None:
+        """Sleep while periodically checking if cancellation was requested."""
+        if not is_cancelled:
+            await asyncio.sleep(seconds)
+            return
+
+        if is_cancelled():
+            raise asyncio.CancelledError("Operation cancelled.")
+
+        if seconds > 1.0:
+            remaining = seconds
+            while remaining > 0:
+                if is_cancelled():
+                    raise asyncio.CancelledError("Operation cancelled.")
+                step = min(1.0, remaining)
+                await asyncio.sleep(step)
+                remaining -= step
+        else:
+            await asyncio.sleep(seconds)
+
+        if is_cancelled():
+            raise asyncio.CancelledError("Operation cancelled.")
+
     async def execute(
         self,
         operation: Callable[[], Coroutine[Any, Any, Any]],
         job_id: int,
         message_id: int,
         on_flood_wait: Optional[Callable[[int], Coroutine[Any, Any, None]]] = None,
+        is_cancelled: Optional[Callable[[], bool]] = None,
     ) -> Any:
         """Execute an async operation with automatic FloodWait and retry handling.
 
@@ -46,9 +72,13 @@ class RetryExecutor:
             job_id: The transfer job ID for logging.
             message_id: The source message ID being processed.
             on_flood_wait: Optional callback triggered when FloodWait occurs.
+            is_cancelled: Optional callback returning True if cancellation was requested.
         """
         attempt = 0
         while True:
+            if is_cancelled and is_cancelled():
+                raise asyncio.CancelledError(f"Job {job_id} was cancelled.")
+
             try:
                 return await operation()
             except FloodWaitError as e:
@@ -65,8 +95,8 @@ class RetryExecutor:
                     except Exception as cb_err:
                         logger.debug("on_flood_wait callback error: %s", cb_err)
 
-                # Wait required duration + 1s buffer
-                await asyncio.sleep(wait_seconds + 1)
+                # Wait required duration + 1s buffer with cancel check
+                await self._interruptible_sleep(wait_seconds + 1, is_cancelled=is_cancelled)
                 # Flood wait does NOT consume standard retry count
                 continue
 
@@ -91,7 +121,7 @@ class RetryExecutor:
                     delay,
                     e,
                 )
-                await asyncio.sleep(delay)
+                await self._interruptible_sleep(delay, is_cancelled=is_cancelled)
 
             except RPCError as e:
                 # Specific unrecoverable RPC errors shouldn't be retried

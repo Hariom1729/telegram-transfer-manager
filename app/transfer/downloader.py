@@ -418,6 +418,17 @@ class FastMediaDownloader:
             nonlocal downloaded_bytes, active_location, total_retries, last_meta_save, last_progress_update
 
             while not chunk_queue.empty():
+                if job_id:
+                    from app.transfer.worker import transfer_worker
+                    if transfer_worker.is_cancelled(job_id):
+                        while not chunk_queue.empty():
+                            try:
+                                chunk_queue.get_nowait()
+                                chunk_queue.task_done()
+                            except Exception:
+                                break
+                        raise asyncio.CancelledError(f"Download for job {job_id} was cancelled.")
+
                 try:
                     chunk_idx = chunk_queue.get_nowait()
                 except asyncio.QueueEmpty:

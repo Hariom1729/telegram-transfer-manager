@@ -1,6 +1,7 @@
 """Transfer Manager orchestrator."""
 
 import logging
+from datetime import datetime, timezone
 from typing import List, Optional
 from sqlalchemy import desc, select, update
 from app.database import get_session
@@ -126,15 +127,16 @@ class TransferManager:
         return True
 
     async def cancel_job(self, job_id: int) -> bool:
-        """Cancel a running or queued job."""
+        """Cancel a running, queued, or paused job immediately."""
         transfer_worker.request_cancel(job_id)
         async with get_session() as session:
             res = await session.execute(
                 select(TransferJob).where(TransferJob.id == job_id)
             )
             job = res.scalar_one_or_none()
-            if job and job.status in (JobStatus.QUEUED.value, JobStatus.PAUSED.value):
+            if job and job.status not in (JobStatus.COMPLETED.value, JobStatus.CANCELLED.value):
                 job.status = JobStatus.CANCELLED.value
+                job.completed_at = datetime.now(timezone.utc)
         return True
 
     async def retry_failed_job(self, job_id: int) -> bool:
