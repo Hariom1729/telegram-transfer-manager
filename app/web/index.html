@@ -388,8 +388,8 @@
     // -------------------------------------------------------------------------
     // Active Transfers
     // -------------------------------------------------------------------------
-    async function fetchStatus() {
-      if (isPolling) return;
+    async function fetchStatus(force = false) {
+      if (isPolling && !force) return;
       isPolling = true;
       const t0 = performance.now();
 
@@ -514,13 +514,18 @@
 
     async function toggleJob(jobId, action) {
       try {
-        await fetch(`/api/jobs/${action}`, {
+        const res = await fetch(`/api/jobs/${action}`, {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({job_id: jobId})
         });
-        showToast(`Job #${jobId} ${action}d`);
-        fetchStatus();
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.status === 'ok') {
+          showToast(`Job #${jobId} ${action}led`);
+        } else {
+          showToast(data.message || `Action ${action} failed`, false);
+        }
+        await fetchStatus(true);
       } catch (e) {
         showToast(`Failed: ${e}`, false);
       }

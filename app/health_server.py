@@ -42,15 +42,38 @@ async def _handle_http_request(
 ) -> None:
     """Handle incoming HTTP requests for web UI, health checks, and REST APIs."""
     try:
-        data = await reader.read(4096)
-        if not data:
+        raw_buf = await reader.read(65536)
+        if not raw_buf:
             writer.close()
             await writer.wait_closed()
             return
 
-        raw_text = data.decode("utf-8", errors="ignore")
-        headers_part, *body_parts = raw_text.split("\r\n\r\n", 1)
+        while b"\r\n\r\n" not in raw_buf and len(raw_buf) < 65536:
+            chunk = await reader.read(4096)
+            if not chunk:
+                break
+            raw_buf += chunk
+
+        header_bytes, _, body_bytes = raw_buf.partition(b"\r\n\r\n")
+        headers_part = header_bytes.decode("utf-8", errors="ignore")
         req_lines = headers_part.split("\r\n")
+
+        content_length = 0
+        for hline in req_lines[1:]:
+            if hline.lower().startswith("content-length:"):
+                try:
+                    content_length = int(hline.split(":", 1)[1].strip())
+                except ValueError:
+                    pass
+                break
+
+        while len(body_bytes) < content_length:
+            chunk = await reader.read(min(65536, content_length - len(body_bytes)))
+            if not chunk:
+                break
+            body_bytes += chunk
+
+        body_parts = [body_bytes.decode("utf-8", errors="ignore")]
         request_line = req_lines[0] if req_lines else ""
         parts = request_line.split(" ")
         method = parts[0] if len(parts) > 0 else "GET"
