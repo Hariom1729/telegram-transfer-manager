@@ -1249,13 +1249,20 @@ async def _handle_job_control_action(query, user_id: int, data: str) -> None:
         await query.answer("Transfer resumed!")
         return
 
-    if action == "job_cancel_prompt":
+    if action in ("job_cancel_prompt", "job_cancel"):
+        tracker = transfer_worker.get_tracker(job_id)
+        if tracker:
+            tracker.confirming_cancel = True
         await query.edit_message_reply_markup(
             reply_markup=build_cancel_confirmation_keyboard(job_id)
         )
         return
 
     if action == "job_cancel_confirm":
+        tracker = transfer_worker.get_tracker(job_id)
+        if tracker:
+            tracker.confirming_cancel = False
+            tracker.update_callback = None
         await transfer_manager.cancel_job(job_id)
         await query.edit_message_text(
             f"❌ Transfer #{job_id} cancelled.",
@@ -1267,8 +1274,16 @@ async def _handle_job_control_action(query, user_id: int, data: str) -> None:
         # Restore normal progress keyboard
         tracker = transfer_worker.get_tracker(job_id)
         if tracker:
+            tracker.confirming_cancel = False
             await query.edit_message_reply_markup(
                 reply_markup=tracker.get_control_keyboard()
+            )
+        else:
+            await query.edit_message_reply_markup(
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("⏸ Pause", callback_data=f"job_pause:{job_id}"),
+                    InlineKeyboardButton("❌ Cancel", callback_data=f"job_cancel_prompt:{job_id}"),
+                ]])
             )
         return
 
@@ -1327,6 +1342,20 @@ async def _handle_job_control_action(query, user_id: int, data: str) -> None:
             detail_text += f"\nError: {job.error_summary}\n"
 
         buttons = []
+        if job.status in ("RUNNING", "QUEUED"):
+            buttons.append(
+                [
+                    InlineKeyboardButton("⏸ Pause", callback_data=f"job_pause:{job.id}"),
+                    InlineKeyboardButton("❌ Cancel", callback_data=f"job_cancel_prompt:{job.id}"),
+                ]
+            )
+        elif job.status == "PAUSED":
+            buttons.append(
+                [
+                    InlineKeyboardButton("▶ Resume", callback_data=f"job_resume:{job.id}"),
+                    InlineKeyboardButton("❌ Cancel", callback_data=f"job_cancel_prompt:{job.id}"),
+                ]
+            )
         if job.failed_messages > 0:
             buttons.append(
                 [

@@ -338,7 +338,7 @@ def build_paused_keyboard(job_id: int) -> InlineKeyboardMarkup:
     keyboard = [
         [
             InlineKeyboardButton("▶ Resume", callback_data=f"job_resume:{job_id}"),
-            InlineKeyboardButton("❌ Cancel", callback_data=f"job_cancel:{job_id}"),
+            InlineKeyboardButton("❌ Cancel", callback_data=f"job_cancel_prompt:{job_id}"),
         ]
     ]
     return InlineKeyboardMarkup(keyboard)

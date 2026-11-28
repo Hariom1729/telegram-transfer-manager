@@ -38,6 +38,7 @@ class ProgressTracker:
         self.start_time: float = time.time()
         self.last_update_time: float = 0.0
         self.current_download_info: Optional[Any] = None
+        self.confirming_cancel: bool = False
         self._lock = asyncio.Lock()
 
     async def update_download_progress(self, info: Any) -> None:
@@ -194,7 +195,13 @@ class ProgressTracker:
         async with self._lock:
             self.last_update_time = now
             msg_text = self.format_status_message(status_label)
-            kb = custom_keyboard or self.get_control_keyboard()
+            if custom_keyboard:
+                kb = custom_keyboard
+            elif self.confirming_cancel and status_label not in ("CANCELLED", "COMPLETED", "FAILED"):
+                from app.bot.keyboards import build_cancel_confirmation_keyboard
+                kb = build_cancel_confirmation_keyboard(self.job_id)
+            else:
+                kb = self.get_control_keyboard()
             try:
                 await self.update_callback(msg_text, kb)
             except Exception:

@@ -74,6 +74,12 @@ class TransferWorker:
             job = res.scalar_one_or_none()
             if not job:
                 logger.error("Job %s not found in database", job_id)
+                self._active_tasks.pop(job_id, None)
+                return
+
+            if job.status in (JobStatus.CANCELLED.value, JobStatus.COMPLETED.value):
+                logger.info("Skipping execution of job %s (status=%s)", job.id, job.status)
+                self._active_tasks.pop(job_id, None)
                 return
 
         logger.info(
