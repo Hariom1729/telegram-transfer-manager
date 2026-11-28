@@ -239,6 +239,45 @@ async def _handle_http_request(
                     except Exception as te:
                         body = json.dumps({"status": "ok", "topics": [], "note": str(te)}) + "\n"
 
+        # 5c-2. Create Forum Topic in Telegram API
+        elif clean_path == "/api/topics/create" and method == "POST":
+            req_body = body_parts[0] if body_parts else "{}"
+            try:
+                body_json = json.loads(req_body) if req_body else {}
+            except Exception:
+                body_json = {}
+
+            chat_id = body_json.get("chat_id")
+            title = str(body_json.get("title") or "").strip()
+            acc_id = body_json.get("account_id")
+            account_id = int(acc_id) if acc_id not in (None, "", 0, "0") else None
+            if not account_id:
+                async with get_session() as session:
+                    res = await session.execute(select(TelegramAccount).where(TelegramAccount.is_active == True).limit(1))
+                    first_acc = res.scalar_one_or_none()
+                    account_id = first_acc.id if first_acc else None
+
+            if not account_id or not chat_id or not title:
+                body = json.dumps({"status": "error", "message": "account_id, chat_id, and topic title are required"}) + "\n"
+            else:
+                client = await user_client_manager.get_active_client(account_id)
+                if not client or not client.is_connected():
+                    body = json.dumps({"status": "error", "message": "Telegram client disconnected"}) + "\n"
+                else:
+                    try:
+                        topic = await TopicManager.create_topic(
+                            client=client,
+                            chat_id=int(chat_id),
+                            title=title,
+                            account_id=account_id,
+                        )
+                        body = json.dumps({
+                            "status": "ok",
+                            "topic": {"id": topic.id, "title": topic.title},
+                        }) + "\n"
+                    except Exception as ce:
+                        body = json.dumps({"status": "error", "message": str(ce)}) + "\n"
+
         # 5d. Message Browser API (Browse channel/group messages directly in Web UI)
         elif clean_path == "/api/messages":
             chat_id_param = query_params.get("chat_id", [None])[0]

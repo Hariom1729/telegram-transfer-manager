@@ -164,9 +164,20 @@
               <p id="nt-local-path-hint" class="mt-1 text-[11px] text-slate-400 font-mono truncate"></p>
             </div>
 
-            <div id="nt-dst-topic-wrap" class="hidden">
-              <label class="block text-slate-300 font-semibold mb-1">Destination Topic</label>
+            <div id="nt-dst-topic-wrap" class="hidden space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label class="text-slate-300 font-semibold">Destination Topic</label>
+                <button type="button" onclick="toggleCreateTopicBox()" class="text-[11px] text-sky-400 hover:underline font-semibold">
+                  <i class="fa-solid fa-plus mr-0.5"></i> New Topic
+                </button>
+              </div>
               <select id="nt-dst-topic" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500"></select>
+              <div id="nt-create-topic-box" class="hidden flex items-center gap-1.5 pt-1">
+                <input type="text" id="nt-new-topic-title" placeholder="New topic name..." class="flex-1 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-sky-500/40 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+                <button type="button" onclick="createTopicFromWeb()" id="nt-create-topic-btn" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-semibold shrink-0">
+                  Create
+                </button>
+              </div>
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
@@ -634,19 +645,72 @@
       const chat = studioChats.find(c => String(c.id) === String(dstId));
       const topicWrap = document.getElementById('nt-dst-topic-wrap');
       const topicSelect = document.getElementById('nt-dst-topic');
+      document.getElementById('nt-create-topic-box').classList.add('hidden');
       topicWrap.classList.add('hidden');
-      topicSelect.innerHTML = '<option value="">Default / General</option>';
+      topicSelect.innerHTML = '<option value="">General</option>';
 
       if (dstId !== '0' && chat && chat.is_forum) {
+        topicWrap.classList.remove('hidden');
         try {
           const res = await fetch(`/api/topics?account_id=${studioAccountId}&chat_id=${dstId}`);
           const data = await res.json();
           if (data.topics && data.topics.length > 0) {
             topicSelect.innerHTML = '<option value="">General</option>' +
               data.topics.map(t => `<option value="${t.id}">🧵 ${t.title}</option>`).join('');
-            topicWrap.classList.remove('hidden');
           }
         } catch (e) {}
+      }
+    }
+
+    function toggleCreateTopicBox() {
+      const box = document.getElementById('nt-create-topic-box');
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        document.getElementById('nt-new-topic-title').focus();
+      }
+    }
+
+    async function createTopicFromWeb() {
+      const dstId = document.getElementById('nt-dest').value;
+      const titleInput = document.getElementById('nt-new-topic-title');
+      const btn = document.getElementById('nt-create-topic-btn');
+      const title = (titleInput.value || '').trim();
+      if (!dstId || dstId === '0' || !title) {
+        showToast('Enter a topic name first', false);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = '...';
+      try {
+        const res = await fetch('/api/topics/create', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            account_id: studioAccountId,
+            chat_id: Number(dstId),
+            title,
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'ok' && data.topic) {
+          const sel = document.getElementById('nt-dst-topic');
+          const opt = document.createElement('option');
+          opt.value = data.topic.id;
+          opt.text = `🧵 ${data.topic.title}`;
+          sel.appendChild(opt);
+          sel.value = data.topic.id;
+          titleInput.value = '';
+          document.getElementById('nt-create-topic-box').classList.add('hidden');
+          showToast(`Created topic "${data.topic.title}" in Telegram!`);
+        } else {
+          showToast(data.message || 'Could not create topic', false);
+        }
+      } catch (e) {
+        showToast(`Error: ${e}`, false);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Create';
       }
     }
 
