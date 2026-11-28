@@ -83,10 +83,16 @@
         </div>
       </div>
 
-      <button onclick="manualRefresh()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 border border-white/10 transition flex items-center gap-1.5">
-        <i id="refresh-icon" class="fa-solid fa-rotate-right text-sky-400"></i>
-        <span class="hidden sm:inline">Refresh</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <button onclick="openNewTransferModal()" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-95 text-white shadow-md shadow-sky-500/20 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-plus"></i>
+          <span>New Transfer</span>
+        </button>
+        <button onclick="manualRefresh()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 text-slate-200 border border-white/10 transition flex items-center gap-1.5">
+          <i id="refresh-icon" class="fa-solid fa-rotate-right text-sky-400"></i>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
     </div>
 
     <!-- Clean Single-Row Navigation -->
@@ -434,8 +440,181 @@
       } catch (e) {}
     }
 
+    // New Transfer Modal Logic
+    let cachedChats = [];
+    let selectedAccountId = null;
+
+    async function openNewTransferModal() {
+      if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+      document.getElementById('new-transfer-modal').classList.remove('hidden');
+      await loadModalChats();
+    }
+
+    function closeNewTransferModal() {
+      document.getElementById('new-transfer-modal').classList.add('hidden');
+    }
+
+    async function loadModalChats(refresh = false) {
+      const srcSelect = document.getElementById('nt-source');
+      const dstSelect = document.getElementById('nt-dest');
+      srcSelect.innerHTML = '<option value="">Loading chats...</option>';
+
+      try {
+        const res = await fetch(`/api/chats${refresh ? '?refresh=true' : ''}`);
+        const data = await res.json();
+        if (data.status !== 'ok' || !data.chats) {
+          srcSelect.innerHTML = `<option value="">${data.message || 'Could not load chats'}</option>`;
+          return;
+        }
+        selectedAccountId = data.account_id;
+        cachedChats = data.chats;
+        renderChatOptions(cachedChats);
+      } catch (e) {
+        srcSelect.innerHTML = '<option value="">Failed to load chats</option>';
+      }
+    }
+
+    function filterModalChats() {
+      const q = (document.getElementById('nt-search').value || '').toLowerCase().trim();
+      const filtered = q ? cachedChats.filter(c => c.title.toLowerCase().includes(q) || String(c.id).includes(q)) : cachedChats;
+      renderChatOptions(filtered);
+    }
+
+    function renderChatOptions(chats) {
+      const srcSelect = document.getElementById('nt-source');
+      const dstSelect = document.getElementById('nt-dest');
+
+      if (!chats.length) {
+        srcSelect.innerHTML = '<option value="">No matching chats</option>';
+      } else {
+        srcSelect.innerHTML = chats.map(c =>
+          `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`
+        ).join('');
+      }
+
+      const postable = cachedChats.filter(c => c.can_post);
+      dstSelect.innerHTML = '<option value="0">💾 Local Downloads Folder</option>' +
+        postable.map(c => `<option value="${c.id}">${c.chat_type === 'channel' ? '📢' : '👥'} ${c.title}</option>`).join('');
+    }
+
+    async function submitNewTransfer(e) {
+      e.preventDefault();
+      const btn = document.getElementById('nt-submit-btn');
+      const srcSelect = document.getElementById('nt-source');
+      const dstSelect = document.getElementById('nt-dest');
+      const sourceId = srcSelect.value;
+      if (!sourceId) {
+        showToast('Please select a source channel or group', false);
+        return;
+      }
+      const sourceTitle = srcSelect.options[srcSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || sourceId;
+      const destId = dstSelect.value || '0';
+      const destTitle = destId === '0'
+        ? '💾 Downloads Folder'
+        : (dstSelect.options[dstSelect.selectedIndex]?.text.replace(/^[📢👥]\s*/, '') || destId);
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Starting...';
+
+      try {
+        const res = await fetch('/api/jobs/create', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            account_id: selectedAccountId,
+            source_chat_id: Number(sourceId),
+            source_chat_title: sourceTitle,
+            destination_chat_id: Number(destId),
+            destination_chat_title: destTitle,
+            content_types: document.getElementById('nt-content').value,
+            start_message_id: document.getElementById('nt-start-id').value || null,
+            end_message_id: document.getElementById('nt-end-id').value || null,
+            duplicate_mode: document.getElementById('nt-dup').value,
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast(`Started Job #${data.job_id} in background!`);
+          closeNewTransferModal();
+          switchTab('transfers');
+          fetchStatus();
+        } else {
+          showToast(data.message || 'Could not start job', false);
+        }
+      } catch (err) {
+        showToast(`Error: ${err}`, false);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-rocket"></i> Start Background Transfer';
+      }
+    }
+
     fetchStatus();
     setInterval(fetchStatus, 3000);
   </script>
+
+  <!-- New Transfer / Local Download Modal -->
+  <div id="new-transfer-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="glass-card w-full max-w-md rounded-2xl p-5 space-y-4 border border-white/10 shadow-2xl tab-animate">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-rocket text-sky-400"></i> New Transfer / Download
+        </h3>
+        <button onclick="closeNewTransferModal()" class="text-slate-400 hover:text-white text-sm">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form onsubmit="submitNewTransfer(event)" class="space-y-3 text-xs">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-slate-300 font-semibold">Search & Select Source</label>
+            <button type="button" onclick="loadModalChats(true)" class="text-[11px] text-sky-400 hover:underline">Refresh Chats</button>
+          </div>
+          <input type="text" id="nt-search" oninput="filterModalChats()" placeholder="Filter channels or groups..." class="w-full mb-1.5 px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+          <select id="nt-source" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500"></select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Destination</label>
+          <select id="nt-dest" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
+            <option value="0">💾 Local Downloads Folder</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Content Type</label>
+            <select id="nt-content" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
+              <option value="video">📹 Videos Only</option>
+              <option value="all">📦 Everything</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Duplicates</label>
+            <select id="nt-dup" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white focus:outline-none focus:border-sky-500">
+              <option value="skip">⏭ Skip Existing</option>
+              <option value="overwrite">🔄 Transfer Again</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Start Msg ID (Optional)</label>
+            <input type="number" id="nt-start-id" placeholder="e.g. 12" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+          </div>
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">End Msg ID (Optional)</label>
+            <input type="number" id="nt-end-id" placeholder="e.g. 25" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+          </div>
+        </div>
+
+        <button type="submit" id="nt-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-rocket"></i> Start Background Transfer
+        </button>
+      </form>
+    </div>
+  </div>
 </body>
 </html>
